@@ -1,0 +1,23 @@
+file(MAKE_DIRECTORY "${WORK}")
+function(orb name angle threads)
+    execute_process(COMMAND "${STUDY}" "${WORK}/${name}.ppm" 64 8 8 "${threads}" qmc orb
+        "${HDR}" "${angle}" 1
+        RESULT_VARIABLE status ERROR_VARIABLE err)
+    if(NOT status EQUAL 0)
+        message(FATAL_ERROR "Failed to render orb: ${err}")
+    endif()
+    file(SHA256 "${WORK}/${name}.ppm" hash)
+    set(${name} "${hash}" PARENT_SCOPE)
+endfunction()
+orb(base 0 1)
+orb(wrapped 360 4)
+orb(rotated 80 2)
+if(NOT base STREQUAL wrapped OR base STREQUAL rotated)
+    message(FATAL_ERROR "Inconsistent panorama rotation or thread dependence")
+endif()
+file(WRITE "${WORK}/bad.hdr" "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 4 +X 8\n")
+execute_process(COMMAND "${STUDY}" "${WORK}/invalid.ppm" 64 8 8 2 qmc orb "${WORK}/bad.hdr"
+    RESULT_VARIABLE status ERROR_VARIABLE err)
+if(status EQUAL 0 OR NOT err MATCHES "Truncated RGBE")
+    message(FATAL_ERROR "Invalid panorama handling: ${err}")
+endif()

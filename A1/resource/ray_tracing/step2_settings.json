@@ -1,0 +1,24 @@
+{
+  "scene": "step2_reflection.scn",
+  "render_component": "RayTracing",
+  "camera": {
+    "position": [0, 1.2, -6],
+    "look_at": [0, -0.1, 0],
+    "up": [0, 1, 0],
+    "fov": 40,
+    "aspect": 1,
+    "aperture": 0,
+    "focus_distance": 0.1
+  },
+  "ambient": [0.04, 0.04, 0.04],
+  "point_light": {
+    "position": [0, 2.6, -1.2],
+    "intensity": [0.85, 0.85, 0.85]
+  },
+  "depth": 4,
+  "mirror_material": {"type": 3, "name": "Conductor", "reflect": [0.95, 0.95, 0.95]},
+  "preview_width": 512,
+  "preview_height": 512,
+  "geometry": {"spheres": 2, "planes": 8},
+  "secondary_ray_epsilon": 0.0001
+}

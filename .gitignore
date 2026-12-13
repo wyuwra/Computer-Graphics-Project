@@ -1,0 +1,13 @@
+.vs/
+.vscode/
+out/
+build/
+__pycache__/
+*.pyc
+*.user
+*.pdb
+*.log
+*.ppm
+*.pgm
+.env
+.DS_Store

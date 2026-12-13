@@ -1,0 +1,72 @@
+# Camera: position (0,1.2,-6), lookAt (0,-0.1,0), up (0,1,0).
+# Fov=40, Aspect=1, FocusDistance=0.1; Ambient=(0.04,0.04,0.04).
+# Render Component: RayTracing. Suggested image size: 500 x 500.
+Begin Material
+Material Floor 1
+Prop diffuseColor RGB 0.55 0.55 0.55
+Prop ambientColor RGB 0.25 0.25 0.25
+Prop specularColor RGB 0.05 0.05 0.05
+Prop specularEx Float 32
+Material Orange 1
+Prop diffuseColor RGB 0.55 0.19 0.07
+Prop ambientColor RGB 0.25 0.09 0.03
+Prop specularColor RGB 0.5 0.5 0.5
+Prop specularEx Float 32
+Material Teal 1
+Prop diffuseColor RGB 0.08 0.35 0.4
+Prop ambientColor RGB 0.04 0.16 0.18
+Prop specularColor RGB 0.5 0.5 0.5
+Prop specularEx Float 32
+Material Triangle 1
+Prop diffuseColor RGB 0.65 0.65 0.55
+Prop ambientColor RGB 0.2 0.2 0.16
+Prop specularColor RGB 0.08 0.08 0.08
+Prop specularEx Float 16
+End
+
+Begin Model
+Model Ground
+Translation 0 0 0
+Plane GroundPlane Floor
+N 0 1 0
+P -4 -1 -2
+U 8 0 0
+V 0 0 6
+End
+
+Begin Model
+Model OrangeSphere
+Translation 0.95 -0.2 0.2
+Sphere OrangeSphere Orange
+N 0 0 1
+P 0 0 0
+R 0.8
+End
+
+Begin Model
+Model TealSphere
+Translation -0.95 -0.35 0.5
+Sphere TealSphere Teal
+N 0 0 1
+P 0 0 0
+R 0.65
+End
+
+Begin Model
+Model BackTriangle
+Translation 0 0 0
+Triangle BackTriangle Triangle
+N 0 0 -1
+V1 -0.7 -1 1.6
+V2 0.7 -1 1.6
+V3 0 1.1 1.6
+N1 -0.2 0 -0.9797959
+N2 0.2 0 -0.9797959
+N3 0 0.2 -0.9797959
+End
+
+Begin Light
+Point KeyLight
+IRV 0.85 0.85 0.85
+P -2.5 4 -3
+End
