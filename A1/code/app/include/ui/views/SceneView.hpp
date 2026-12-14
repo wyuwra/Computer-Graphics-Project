@@ -6,6 +6,7 @@
 // 定义了场景设置和配置的界面
 
 #include "View.hpp"
+#include "scene/StudyOptions.hpp"
 
 namespace NRenderer
 {
@@ -23,6 +24,8 @@ namespace NRenderer
         void ambientSetting();                   // 环境光设置界面
         void componentSetting();                 // 组件设置界面
 
+        StudyOptions study;
+        void studySettings();
         int currComponentSelected;               // 当前选中的组件索引
     public:
         // 构造函数

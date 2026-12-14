@@ -1,5 +1,5 @@
 #include "AreaLightSampler.hpp"
-#include "CeladonScene.hpp"
+#include "StudyRenderer.hpp"
 #include "Environment.hpp"
 #include "KDTree.hpp"
 #include "Random.hpp"
@@ -32,26 +32,6 @@ namespace Celadon {
         constexpr float pi = std::numbers::pi_v<float>;
         constexpr float infinity = std::numeric_limits<float>::infinity();
         constexpr auto acceleration = RayTracing::AccelerationMode::KDTree;
-
-        struct Settings {
-            bool adaptive = false, independent = false, qmc = false;
-            Subject subject = Subject::Celadon;
-            std::filesystem::path hdr;
-            float angle=0, exposure=1;
-            unsigned width = 640;
-            unsigned samples = 128;
-            unsigned bounces = 3;
-            unsigned workers = std::clamp(std::thread::hardware_concurrency(), 1u, 16u);
-        };
-
-        unsigned option(std::string_view value, unsigned low, unsigned high) {
-            unsigned parsed = 0;
-            const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), parsed);
-            if (error != std::errc{} || end != value.data() + value.size() || parsed < low || parsed > high) {
-                throw std::invalid_argument("Render option is outside the supported range.");
-            }
-            return parsed;
-        }
 
         Vec2 disk(float u, float v) {
             const float radius = std::sqrt(u), angle = 2 * pi * v;
@@ -475,119 +455,121 @@ namespace Celadon {
             return result;
         }
 
-        void render(const Settings& settings, const std::filesystem::path& outputPath) {
-            const unsigned height = settings.width * 3 / 5;
-            const auto study = settings.subject == Subject::Celadon ? makeStudy() : makeShowcase(settings.subject);
-            const Integrator integrator(study,settings);
-            const Lens lens(study, float(settings.width) / height);
-            const unsigned width = settings.width;
-            const size_t pixels = size_t(width) * height;
-            const unsigned pilot = settings.adaptive ? std::clamp(settings.samples / 24, 3u, 16u) : 0;
-            const unsigned limit = settings.adaptive ? 4 * settings.samples : settings.samples;
-            std::vector<Vec2> sequence(limit);
-            for (unsigned i = 0; i < limit; ++i)
-                sequence[i] = {radicalInverse(i + 1, 2), radicalInverse(i + 1, 3)};
-            // Distinct Halton dimensions for light position and first BSDF sample.
-            std::vector<Vec3> scattering(limit);
-            if (settings.qmc) for (unsigned i = 0; i < limit; ++i)
-                scattering[i] = {radicalInverse(i+1,5), radicalInverse(i+1,7), radicalInverse(i+1,11)};
-            using Pixel = std::array<unsigned char, 3>;
-            std::vector<Pixel> image(pixels);
-            std::vector<unsigned> counts(pixels, settings.samples);
-            std::vector<float> variance(pilot ? pixels : 0);
-            const auto started = std::chrono::steady_clock::now();
-            auto pass = [&](bool preview) {
-                std::atomic<unsigned> row{0};
-                // Disjoint random streams for pilot, production and legacy reference.
-                const unsigned base = preview ? 200000 : (settings.independent ? 100000 : 0);
-                auto rows = [&] {
-                    RayTracing::QueryStatistics stats;
-                    for (unsigned y = row++; y < height; y = row++) {
-                        for (unsigned x = 0; x < width; ++x) {
-                            const auto index = size_t(y) * width + x;
-                            const unsigned n = preview ? pilot : counts[index];
-                            RGB sum{0};
-                            float mean = 0, m2 = 0, brightness = 0;
-                            Random scramble(RayTracing::sampleSeed(x, y, base + 65536));
-                            const Vec2 shift{float(scramble.uniform()), float(scramble.uniform())};
-                            const Vec3 scatterShift{float(scramble.uniform()), float(scramble.uniform()),
-                                float(scramble.uniform())};
-                            for (unsigned s = 0; s < n; ++s) {
-                                Random rng(RayTracing::sampleSeed(x, y, base + s));
-                                const float dx = (s + float(rng.uniform())) / n;
-                                const float dy = float(rng.uniform());
-                                const float u = float(rng.uniform()), v = float(rng.uniform());
-                                const Vec3 directionSample = glm::fract(scattering[s] + scatterShift);
-                                RGB first{0};
-                                const RGB value = integrator.trace(lens.shoot((x + dx) / width,
-                                    (y + dy) / height, disk(u, v)), rng, glm::fract(sequence[s] + shift),
-                                    settings.bounces, stats, preview ? &first : nullptr,
-                                    settings.qmc && !preview ? &directionSample : nullptr);
-                                if (preview) {
-                                    // The stratified emitter sequence already reduces direct-light variance.
-                                    const RGB yWeights{.2126f,.7152f,.0722f};
-                                    brightness += glm::dot(value, yWeights) / n;
-                                    const float l = glm::dot(value - .75f*first, yWeights);
-                                    const float delta = l - mean;
-                                    mean += delta / (s + 1);
-                                    m2 += delta * (l - mean);
-                                } else sum += value;
-                            }
+    }
+
+    std::vector<Pixel> render(const Settings& settings, const std::filesystem::path& outputPath) {
+        const unsigned height = settings.width * 3 / 5;
+        const auto study = settings.subject == Subject::Celadon ? makeStudy() : makeShowcase(settings.subject,settings.ior);
+        const Integrator integrator(study,settings);
+        const Lens lens(study, float(settings.width) / height);
+        const unsigned width = settings.width;
+        const size_t pixels = size_t(width) * height;
+        const unsigned pilot = settings.adaptive ? std::clamp(settings.samples / 24, 3u, 16u) : 0;
+        const unsigned limit = settings.adaptive ? 4 * settings.samples : settings.samples;
+        std::vector<Vec2> sequence(limit);
+        for (unsigned i = 0; i < limit; ++i)
+            sequence[i] = {radicalInverse(i + 1, 2), radicalInverse(i + 1, 3)};
+        // Distinct Halton dimensions for light position and first BSDF sample.
+        std::vector<Vec3> scattering(limit);
+        if (settings.qmc) for (unsigned i = 0; i < limit; ++i)
+            scattering[i] = {radicalInverse(i+1,5), radicalInverse(i+1,7), radicalInverse(i+1,11)};
+        std::vector<Pixel> image(pixels);
+        std::vector<unsigned> counts(pixels, settings.samples);
+        std::vector<float> variance(pilot ? pixels : 0);
+        const auto started = std::chrono::steady_clock::now();
+        auto pass = [&](bool preview) {
+            std::atomic<unsigned> row{0};
+            // Disjoint random streams for pilot, production and legacy reference.
+            const unsigned base = preview ? 200000 : (settings.independent ? 100000 : 0);
+            auto rows = [&] {
+                RayTracing::QueryStatistics stats;
+                for (unsigned y = row++; y < height; y = row++) {
+                    for (unsigned x = 0; x < width; ++x) {
+                        const auto index = size_t(y) * width + x;
+                        const unsigned n = preview ? pilot : counts[index];
+                        RGB sum{0};
+                        float mean = 0, m2 = 0, brightness = 0;
+                        Random scramble(RayTracing::sampleSeed(x, y, base + 65536));
+                        const Vec2 shift{float(scramble.uniform()), float(scramble.uniform())};
+                        const Vec3 scatterShift{float(scramble.uniform()), float(scramble.uniform()),
+                            float(scramble.uniform())};
+                        for (unsigned s = 0; s < n; ++s) {
+                            Random rng(RayTracing::sampleSeed(x, y, base + s));
+                            const float dx = (s + float(rng.uniform())) / n;
+                            const float dy = float(rng.uniform());
+                            const float u = float(rng.uniform()), v = float(rng.uniform());
+                            const Vec3 directionSample = glm::fract(scattering[s] + scatterShift);
+                            RGB first{0};
+                            const RGB value = integrator.trace(lens.shoot((x + dx) / width,
+                                (y + dy) / height, disk(u, v)), rng, glm::fract(sequence[s] + shift),
+                                settings.bounces, stats, preview ? &first : nullptr,
+                                settings.qmc && !preview ? &directionSample : nullptr);
                             if (preview) {
-                                // Approximate perceptual variance. Limit isolated pilot outliers.
-                                variance[index] = std::clamp(m2 / ((n - 1) * (.04f + brightness)
-                                    * (1 + brightness) * (1 + brightness)), 0.f, 3.f);
-                            } else {
-                                Random grain(RayTracing::sampleSeed(x, y, 4293));
-                                const float mono = (float(grain.uniform()) + float(grain.uniform()) - 1) * .006f;
-                                image[index] = encode(sum / float(n), mono, settings.subject==Subject::Orb);
-                            }
+                                // The stratified emitter sequence already reduces direct-light variance.
+                                const RGB yWeights{.2126f,.7152f,.0722f};
+                                brightness += glm::dot(value, yWeights) / n;
+                                const float l = glm::dot(value - .75f*first, yWeights);
+                                const float delta = l - mean;
+                                mean += delta / (s + 1);
+                                m2 += delta * (l - mean);
+                            } else sum += value;
+                        }
+                        if (preview) {
+                            // Approximate perceptual variance. Limit isolated pilot outliers.
+                            variance[index] = std::clamp(m2 / ((n - 1) * (.04f + brightness)
+                                * (1 + brightness) * (1 + brightness)), 0.f, 3.f);
+                        } else {
+                            Random grain(RayTracing::sampleSeed(x, y, 4293));
+                            const float mono = (float(grain.uniform()) + float(grain.uniform()) - 1) * .006f;
+                            image[index] = encode(sum / float(n), mono, settings.subject==Subject::Orb);
                         }
                     }
-                };
-                std::vector<std::jthread> workers;
-                for (unsigned i = 0; i < std::min(height, settings.workers); ++i) workers.emplace_back(rows);
+                }
             };
-            if (pilot) {
-                pass(true);
-                // Pool nearby estimates before allocating in proportion to standard deviation.
-                std::vector<float> weight(pixels);
-                double total = 0;
-                for (int y = 0; y < int(height); ++y) for (int x = 0; x < int(width); ++x) {
-                    float sum = 0;
-                    int n = 0;
-                    for (int j = std::max(0,y-2); j <= std::min(int(height)-1,y+2); ++j)
-                        for (int i = std::max(0,x-2); i <= std::min(int(width)-1,x+2); ++i) {
-                            sum += variance[j*width+i];
-                            ++n;
-                        }
-                    total += weight[y*width+x] = std::sqrt(sum / n + .0001f);
-                }
-                const unsigned floor = (settings.samples - pilot) / 3;
-                const uint64_t budget = pixels * uint64_t(settings.samples - pilot - floor);
-                // Cap weights then renormalize. Cumulative rounding preserves the exact budget.
-                const float cap = float(3 * total / pixels);
-                total = 0;
-                for (auto& w : weight) total += w = std::min(w,cap);
-                double prefix = 0;
-                uint64_t used = 0;
-                for (size_t i = 0; i < pixels; ++i) {
-                    prefix += weight[i];
-                    const uint64_t end = std::llround(budget * prefix / total);
-                    counts[i] = floor + unsigned(end - used);
-                    used = end;
-                }
-                // Redistribute any samples exceeding the sequence length to below-average pixels.
-                uint64_t excess = 0;
-                for (auto& n : counts) if (n > limit) { excess += n-limit; n = limit; }
-                for (auto& n : counts) {
-                    if (!excess) break;
-                    if (n >= settings.samples - pilot) continue;
-                    const auto add = std::min<uint64_t>(excess, settings.samples - pilot - n);
-                    n += unsigned(add);
-                    excess -= add;
-                }
-                if (excess || used != budget) throw std::runtime_error("Invalid sample allocation.");
+            std::vector<std::jthread> workers;
+            for (unsigned i = 0; i < std::min(height, settings.workers); ++i) workers.emplace_back(rows);
+        };
+        if (pilot) {
+            pass(true);
+            // Pool nearby estimates before allocating in proportion to standard deviation.
+            std::vector<float> weight(pixels);
+            double total = 0;
+            for (int y = 0; y < int(height); ++y) for (int x = 0; x < int(width); ++x) {
+                float sum = 0;
+                int n = 0;
+                for (int j = std::max(0,y-2); j <= std::min(int(height)-1,y+2); ++j)
+                    for (int i = std::max(0,x-2); i <= std::min(int(width)-1,x+2); ++i) {
+                        sum += variance[j*width+i];
+                        ++n;
+                    }
+                total += weight[y*width+x] = std::sqrt(sum / n + .0001f);
+            }
+            const unsigned floor = (settings.samples - pilot) / 3;
+            const uint64_t budget = pixels * uint64_t(settings.samples - pilot - floor);
+            // Cap weights then renormalize. Cumulative rounding preserves the exact budget.
+            const float cap = float(3 * total / pixels);
+            total = 0;
+            for (auto& w : weight) total += w = std::min(w,cap);
+            double prefix = 0;
+            uint64_t used = 0;
+            for (size_t i = 0; i < pixels; ++i) {
+                prefix += weight[i];
+                const uint64_t end = std::llround(budget * prefix / total);
+                counts[i] = floor + unsigned(end - used);
+                used = end;
+            }
+            // Redistribute any samples exceeding the sequence length to below-average pixels.
+            uint64_t excess = 0;
+            for (auto& n : counts) if (n > limit) { excess += n-limit; n = limit; }
+            for (auto& n : counts) {
+                if (!excess) break;
+                if (n >= settings.samples - pilot) continue;
+                const auto add = std::min<uint64_t>(excess, settings.samples - pilot - n);
+                n += unsigned(add);
+                excess -= add;
+            }
+            if (excess || used != budget) throw std::runtime_error("Invalid sample allocation.");
+            if (!outputPath.empty()) {
                 auto mapPath = outputPath;
                 mapPath.replace_extension(".samples.pgm");
                 std::ofstream map(mapPath, std::ios::binary);
@@ -595,108 +577,57 @@ namespace Celadon {
                 for (auto n : counts) map.put(char(std::min(255u, (n + pilot)*128/settings.samples)));
                 map.close();
                 if (!map) throw std::runtime_error("Cannot write allocation map.");
-                auto [lo,hi] = std::minmax_element(counts.begin(),counts.end());
-                std::cout << "Pilot " << pilot << ", total SPP range " << *lo+pilot << ".."
-                          << *hi+pilot << ", paths " << pixels*settings.samples << '\n';
             }
-            pass(false);
-            const auto save = [&](const std::filesystem::path& path, const auto& data) {
-                std::ofstream out(path, std::ios::binary);
-                out << "P6\n" << width << ' ' << height << "\n255\n";
-                for (const auto& p : data) out.write(reinterpret_cast<const char*>(p.data()), 3);
-                out.close();
-                if (!out) throw std::runtime_error("Failed to write the image.");
-            };
-            save(outputPath, image);
-            if (settings.independent) {
-                // Display-only filter. Keep the unfiltered image for sampling comparisons.
-                auto filtered = image;
-                auto rgb = [&](size_t i) { return RGB(image[i][0],image[i][1],image[i][2]); };
-                auto luminance = [](RGB c) { return glm::dot(c, RGB(.2126f,.7152f,.0722f)); };
-                for (unsigned y = 1; y+1 < height; ++y) for (unsigned x = 1; x+1 < width; ++x) {
-                    const int i = y*width+x;
-                    std::array<RGB,8> neighbors;
-                    int k = 0;
-                    for (int dy=-1; dy<=1; ++dy) for (int dx=-1; dx<=1; ++dx)
-                        if (dx || dy) neighbors[k++] = rgb(i+dy*int(width)+dx);
-                    std::sort(neighbors.begin(), neighbors.end(),
-                        [&](RGB a,RGB b){ return luminance(a)<luminance(b); });
-                    const float sigma = std::clamp(64.f/std::sqrt(float(counts[i])), 3.f, 12.f);
-                    RGB center = rgb(i);
-                    // Require an isolated peak above even the brightest adjacent sample.
-                    if (luminance(center)-luminance(neighbors.back()) > 2*sigma)
-                        center = .5f*(neighbors[3]+neighbors[4]);
-                    RGB sum = 2.f*center;
-                    float norm = 2;
-                    for (const auto& p : neighbors) {
-                        const RGB diff = p-center;
-                        const float w = std::exp(-glm::dot(diff,diff)/(6*sigma*sigma));
-                        sum += p*w;
-                        norm += w;
-                    }
-                    for (int c=0; c<3; ++c)
-                        filtered[i][c] = static_cast<unsigned char>(std::lround(sum[c]/norm));
+            auto [lo,hi] = std::minmax_element(counts.begin(),counts.end());
+            std::cout << "Pilot " << pilot << ", total SPP range " << *lo+pilot << ".."
+                      << *hi+pilot << ", paths " << pixels*settings.samples << '\n';
+        }
+        pass(false);
+        const auto save = [&](const std::filesystem::path& path, const auto& data) {
+            std::ofstream out(path, std::ios::binary);
+            out << "P6\n" << width << ' ' << height << "\n255\n";
+            for (const auto& p : data) out.write(reinterpret_cast<const char*>(p.data()), 3);
+            out.close();
+            if (!out) throw std::runtime_error("Failed to write the image.");
+        };
+        if (!outputPath.empty()) save(outputPath, image);
+        if (settings.independent && settings.denoise) {
+            // Display-only filter. Keep the unfiltered image for sampling comparisons.
+            auto filtered = image;
+            auto rgb = [&](size_t i) { return RGB(image[i][0],image[i][1],image[i][2]); };
+            auto luminance = [](RGB c) { return glm::dot(c, RGB(.2126f,.7152f,.0722f)); };
+            for (unsigned y = 1; y+1 < height; ++y) for (unsigned x = 1; x+1 < width; ++x) {
+                const int i = y*width+x;
+                std::array<RGB,8> neighbors;
+                int k = 0;
+                for (int dy=-1; dy<=1; ++dy) for (int dx=-1; dx<=1; ++dx)
+                    if (dx || dy) neighbors[k++] = rgb(i+dy*int(width)+dx);
+                std::sort(neighbors.begin(), neighbors.end(),
+                    [&](RGB a,RGB b){ return luminance(a)<luminance(b); });
+                const float sigma = std::clamp(64.f/std::sqrt(float(counts[i])), 3.f, 12.f);
+                RGB center = rgb(i);
+                // Require an isolated peak above even the brightest adjacent sample.
+                if (luminance(center)-luminance(neighbors.back()) > 2*sigma)
+                    center = .5f*(neighbors[3]+neighbors[4]);
+                RGB sum = 2.f*center;
+                float norm = 2;
+                for (const auto& p : neighbors) {
+                    const RGB diff = p-center;
+                    const float w = std::exp(-glm::dot(diff,diff)/(6*sigma*sigma));
+                    sum += p*w;
+                    norm += w;
                 }
-                auto cleanPath = outputPath;
-                cleanPath.replace_extension(".clean.ppm");
-                save(cleanPath, filtered);
+                for (int c=0; c<3; ++c)
+                    filtered[i][c] = static_cast<unsigned char>(std::lround(sum[c]/norm));
             }
-            const auto elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - started);
-            std::cout << settings.width << 'x' << height << ", " << settings.samples << " SPP, "
-                << settings.bounces << " surface bounces, " << elapsed.count() << " s\n";
+            if (outputPath.empty()) return filtered;
+            auto cleanPath = outputPath;
+            cleanPath.replace_extension(".clean.ppm");
+            save(cleanPath, filtered);
         }
+        const auto elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - started);
+        std::cout << settings.width << 'x' << height << ", " << settings.samples << " SPP, "
+            << settings.bounces << " surface bounces, " << elapsed.count() << " s\n";
+        return image;
     }
 }
-
-int main(int argc, char** argv) {
-    try {
-        if (argc < 2 || argc > 11) {
-            std::cerr << "Usage: CeladonStudy output.ppm [width] [samples] [bounces] [threads] [legacy|fixed|qmc|adaptive] [celadon|glass|pool|perfume|orb] [file.hdr] [yawDegrees] [exposure]\n";
-            return 1;
-        }
-        Celadon::Settings settings;
-        if (argc > 2) settings.width = Celadon::option(argv[2], 32, 4096);
-        if (argc > 3) settings.samples = Celadon::option(argv[3], 1, 4096);
-        if (argc > 4) settings.bounces = Celadon::option(argv[4], 1, 16);
-        if (argc > 5) settings.workers = Celadon::option(argv[5], 1, 64);
-        if (argc > 6) {
-            const std::string_view mode(argv[6]);
-            settings.adaptive = mode == "adaptive";
-            settings.qmc = settings.adaptive || mode == "qmc";
-            settings.independent = settings.qmc || mode == "fixed";
-            if (!settings.independent && mode != "legacy") throw std::invalid_argument("Unknown sampling mode.");
-            if (settings.adaptive && settings.samples < 16) throw std::invalid_argument("Adaptive mode needs at least 16 SPP.");
-        }
-        if (argc > 7) {
-            const std::string_view scene(argv[7]);
-            if (scene == "glass") settings.subject = Celadon::Subject::Glass;
-            else if (scene == "pool") settings.subject = Celadon::Subject::Pool;
-            else if (scene == "perfume") settings.subject = Celadon::Subject::Perfume;
-            else if (scene == "orb") {
-                if (argc<9) throw std::invalid_argument("Orb requires an HDR file.");
-                settings.subject=Celadon::Subject::Orb;
-                settings.hdr=argv[8];
-                auto parse=[](std::string_view s) {
-                    float x;
-                    auto [end,ec]=std::from_chars(s.data(),s.data()+s.size(),x);
-                    if(ec!=std::errc{} || end!=s.data()+s.size() || !std::isfinite(x))
-                        throw std::invalid_argument("Invalid HDR option.");
-                    return x;
-                };
-                if (argc>9) settings.angle=std::fmod(parse(argv[9]),360.f);
-                if (argc>10) settings.exposure=parse(argv[10]);
-                if (settings.hdr.empty() || !(settings.exposure>0 && settings.exposure<=100))
-                    throw std::invalid_argument("Invalid panorama or exposure.");
-            }
-            else if (scene != "celadon") throw std::invalid_argument("Unknown scene.");
-        }
-        if (argc>8 && settings.subject!=Celadon::Subject::Orb)
-            throw std::invalid_argument("HDR options require the orb scene.");
-        Celadon::render(settings, argv[1]);
-        return 0;
-    } catch (const std::exception& error) {
-        std::cerr << error.what() << '\n';
-        return 1;
-    }
-}
-

@@ -1,5 +1,17 @@
 # 玻璃球与 HDR 环境照明
 
+## NRenderer 图形界面
+
+按仓库根目录的构建步骤编译后，运行 `A1/code/out/build/release/NRenderer.exe`。CMake 会将四张全景复制到构建目录下的 `hdr`。请保留同一构建生成的组件和 DLL。
+
+1. 在 Render Settings 中选择默认组件 `A1_PathTracing`，直接点击 Render，左侧自动切到 Result。预设自带相机与几何，无需导入场景。
+2. 选择 HDR Glass Orb 后，可在 HDR 菜单切换四张全景。每次切换都会加载相应的水平角度和曝光预设。用 IOR 调整玻璃折射率，Yaw 调整朝向，Exposure 调整亮度。
+3. Sampling 提供随机采样、Halton 和自适应 Halton。自适应模式至少需要 16 SPP。预览默认 480 × 288、32 SPP。复现下方命令行结果可设 Width 为 800，SPP 为 160，Bounces 为 10，选择 Halton。Denoise 控制是否显示去噪结果。
+4. Scene 还可切换青瓷、玻璃静物、水池和香水瓶。调整参数后再次点击 Render。要渲染自行导入的场景，切换回原有的 RayTracing 或 RayTracing_KDTree 组件。
+
+![A1 设置和渲染结果](A1-preview.png)
+
+## 命令行渲染
 在课程项目的 code 目录通过 CMake 构建 CeladonStudy，进入可执行文件目录。以下使用 code/out/build/release 的相对路径。最后三个参数为 HDR 文件、全景水平转角（度）和相对曝光倍率。程序先以全景的对数平均亮度归一化，再乘以此倍率。
 
 ~~~powershell

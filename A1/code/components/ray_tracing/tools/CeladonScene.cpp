@@ -258,13 +258,13 @@ namespace Celadon {
         }
     }
 
-    Study makeShowcase(Subject subject) {
+    Study makeShowcase(Subject subject, float ior) {
         Study s;
         s.subject=subject;
         const auto stone=surface(s,{.74f,.63f,.48f});
         const auto gold=optic(s,-1,{.97f,.71f,.37f});
         if(subject==Subject::Orb) {
-            const auto crystal=optic(s,1.51f,{.061f,.014f,.009f});
+            const auto crystal=optic(s,ior,{.061f,.014f,.009f});
             ball(s,crystal,{0,1.0003f,0},1.f);
             s.eye={0,1.51f,10.8f}; s.lookAt={0,.97f,0};
         } else if(subject==Subject::Glass) {

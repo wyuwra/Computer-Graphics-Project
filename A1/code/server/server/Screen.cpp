@@ -18,6 +18,7 @@ namespace NRenderer
         }
     }
     bool Screen::isUpdated() const {
+        std::lock_guard<std::mutex> lock(mtx);
         return updated;
     }
     Screen::~Screen() {

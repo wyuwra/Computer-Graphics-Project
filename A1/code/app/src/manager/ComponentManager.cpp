@@ -67,6 +67,7 @@ namespace NRenderer
     // 释放所有加载的DLL
     ComponentManager::~ComponentManager()
     {
+        if (t.joinable()) t.join();
         for (auto& h : loadedDlls) {
             ::FreeLibrary(h);  // 释放DLL
         }

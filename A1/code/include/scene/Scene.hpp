@@ -7,6 +7,7 @@
 #include "Model.hpp"
 #include "Light.hpp"
 #include "Camera.hpp"
+#include "StudyOptions.hpp"
 
 namespace NRenderer
 {
@@ -61,6 +62,7 @@ namespace NRenderer
         vector<AreaLight> areaLightBuffer;
         vector<DirectionalLight> directionalLightBuffer;
         vector<SpotLight> spotLightBuffer;
+        StudyOptions study;
     };
     using SharedScene = shared_ptr<Scene>;
 } // namespace NRenderer

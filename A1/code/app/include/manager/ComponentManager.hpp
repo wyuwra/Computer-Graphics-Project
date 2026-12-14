@@ -9,6 +9,7 @@
 #include <vector>
 #include <chrono>
 #include <thread>
+#include <atomic>
 
 #include "component/RenderComponent.hpp"
 #include "server/Server.hpp"
@@ -31,7 +32,7 @@ namespace NRenderer
             FINISH      // 完成状态
         };
     private:
-        State state;                    // 当前状态
+        std::atomic<State> state;                    // 当前状态
         vector<HMODULE> loadedDlls;     // 已加载的DLL模块列表
         ComponentInfo activeComponent;   // 当前活动组件信息
         chrono::system_clock::time_point lastStartTime;  // 上次开始时间
@@ -58,6 +59,7 @@ namespace NRenderer
         // args: 组件执行参数
         template<typename Interface, typename ...Args>
         void exec(const ComponentInfo& componentInfo, Args... args) {
+            if (t.joinable()) t.join();
             auto component = getServer().componentFactory.createComponent<Interface>(componentInfo.type, componentInfo.name);
             activeComponent = componentInfo;
             this->state = State::READY;
@@ -69,13 +71,15 @@ namespace NRenderer
                         this->lastStartTime = chrono::system_clock::now();
                     },
                     [this]() -> void {
-                        this->state = State::FINISH;
+
                         this->lastEndTime = chrono::system_clock::now();
+                        this->state = State::FINISH;
                     },
                     std::forward<Args>(args)...);
-                    t.detach();
+
             }
             catch(const exception& e) {
+                state = State::IDLING;
                 cerr<<"Unexpected termination"<<endl;
                 cerr<<e.what()<<endl;
             }

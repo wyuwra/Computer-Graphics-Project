@@ -26,6 +26,6 @@ namespace Celadon {
     };
 
     Study makeStudy();
-    Study makeShowcase(Subject subject);
+    Study makeShowcase(Subject subject, float ior);
 }
 

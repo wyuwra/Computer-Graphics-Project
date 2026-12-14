@@ -99,9 +99,19 @@ set_tests_properties(RayTracingAreaLight PROPERTIES
     WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}/../resource" TIMEOUT 300)
 
 # A1 still-life demonstration using the course geometry, light sampling and KD-tree.
-add_executable(CeladonStudy tools/CeladonScene.cpp tools/CeladonPathTracing.cpp)
-target_compile_features(CeladonStudy PRIVATE cxx_std_20)
-target_link_libraries(CeladonStudy PRIVATE RayTracingCore)
+add_library(StudyRenderer STATIC tools/CeladonScene.cpp tools/CeladonPathTracing.cpp)
+target_include_directories(StudyRenderer PUBLIC tools)
+target_compile_features(StudyRenderer PUBLIC cxx_std_20)
+target_link_libraries(StudyRenderer PUBLIC RayTracingCore)
+add_executable(CeladonStudy tools/StudyMain.cpp)
+target_link_libraries(CeladonStudy PRIVATE StudyRenderer)
+target_sources(RayTracing PRIVATE src/StudyAdapter.cpp)
+target_link_libraries(RayTracing PRIVATE StudyRenderer)
+add_dependencies(NRenderer RayTracing)
+foreach(name lago_disola autumn_crossing noordhoek_sunset winter_lake_01)
+    configure_file("${PROJECT_SOURCE_DIR}/../resource/ray_tracing/hdr/${name}.hdr"
+                   "${CMAKE_BINARY_DIR}/hdr/${name}.hdr" COPYONLY)
+endforeach()
 set_target_properties(CeladonStudy PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 
 
@@ -117,3 +127,10 @@ add_test(NAME RayTracingOrb
         "-DHDR=${PROJECT_SOURCE_DIR}/../resource/ray_tracing/hdr/lago_disola.hdr"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/Orb.cmake")
 set_tests_properties(RayTracingOrb PROPERTIES TIMEOUT 120)
+
+add_executable(StudyPluginTests tests/StudyPluginTests.cpp)
+target_link_libraries(StudyPluginTests PRIVATE StudyRenderer NRServer)
+set_target_properties(StudyPluginTests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+add_dependencies(StudyPluginTests RayTracing)
+add_test(NAME RayTracingStudyPlugin COMMAND StudyPluginTests "$<TARGET_FILE:RayTracing>")
+set_tests_properties(RayTracingStudyPlugin PROPERTIES WORKING_DIRECTORY "${CMAKE_BINARY_DIR}" TIMEOUT 120)

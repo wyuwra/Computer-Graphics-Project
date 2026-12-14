@@ -1,5 +1,6 @@
 #include "ui/views/SceneView.hpp"
 #include "asset/SceneBuilder.hpp"
+#include <algorithm>
 
 // 场景视图实现文件
 // 实现了场景设置界面的功能
@@ -21,13 +22,38 @@ namespace NRenderer
 
     // 绘制场景设置界面
     void SceneView::draw() {
-        cameraSetting();     // 相机设置
-        ImGui::Separator();  // 分隔线
-        renderSetting();     // 渲染设置
-        ImGui::Separator();  // 分隔线
-        ambientSetting();    // 环境光设置
-        ImGui::Separator();  // 分隔线
-        componentSetting();  // 组件设置
+        componentSetting();
+    }
+
+    void SceneView::studySettings() {
+        const char* presets[]={"HDR Glass Orb","Celadon","Glass Still Life","Pool","Perfume"};
+        ImGui::Combo("Scene", &study.preset, presets, 5);
+        if (study.preset==0) {
+            if (ImGui::BeginCombo("HDR", panoramas[study.panorama].title)) {
+                for (int i=0; i<int(std::size(panoramas)); ++i) {
+                    if (ImGui::Selectable(panoramas[i].title,study.panorama==i)) {
+                        study.panorama=i;
+                        study.yaw=panoramas[i].yaw;
+                        study.exposure=panoramas[i].exposure;
+                    }
+                }
+                ImGui::EndCombo();
+            }
+            ImGui::SliderFloat("IOR",&study.ior,1.f,2.5f,"%.3f");
+            ImGui::SliderFloat("Yaw",&study.yaw,0.f,360.f,"%.1f");
+            ImGui::SliderFloat("Exposure",&study.exposure,.05f,5.f,"%.2f");
+        }
+        const char* samplers[]={"Random","Halton","Adaptive Halton"};
+        ImGui::Combo("Sampling",&study.sampler,samplers,3);
+        ImGui::InputInt("Width",&study.width,40,200);
+        ImGui::InputInt("SPP",&study.samples,8,32);
+        ImGui::SliderInt("Bounces",&study.bounces,2,16);
+        ImGui::Checkbox("Denoise",&study.denoise);
+        study.width=std::clamp(study.width,80,2560);
+        study.samples=std::clamp(study.samples,study.sampler==2 ? 16 : 1,1024);
+        study.bounces=std::clamp(study.bounces,2,16);
+        ImGui::Text("Output: %d x %d",study.width,study.width*3/5);
+        if (ImGui::Button("Reset A1 settings")) study=StudyOptions{};
     }
 
     // 相机设置界面
@@ -105,12 +131,16 @@ namespace NRenderer
         // 获取可用的渲染组件列表
         auto&& components = getServer().componentFactory.getComponentsInfo("Render");
         auto& componentManager = manager.componentManager;
-        auto& state = uiContext.state;
+
 
         // 渲染组件选择下拉框
+        if (currComponentSelected == -1) {
+            for (int i=0; i<components.size(); ++i)
+                if (components[i].name == "A1_PathTracing") { currComponentSelected=i; break; }
+        }
         string comboPre = currComponentSelected != -1 && currComponentSelected < components.size() ?
             components[currComponentSelected].name : "";
-        if (ImGui::BeginCombo("Render Component##SceneView", comboPre.c_str())) {
+        if (ImGui::BeginCombo("##RenderComponentSceneView", comboPre.c_str())) {
             for(int i=0; i<components.size(); i++) {
                 bool selected = i == currComponentSelected;
                 if (ImGui::Selectable((to_string(i+1) + ". " + components[i].name + "##SceneView").c_str(), &selected)) {
@@ -122,11 +152,33 @@ namespace NRenderer
 
         // 显示选中组件的描述
         if (currComponentSelected != -1 && currComponentSelected < components.size()) {
-            ImGui::TextWrapped(components[currComponentSelected].description.c_str());
+            ImGui::TextWrapped("%s", components[currComponentSelected].description.c_str());
         }
 
         // 渲染按钮
+        ImGui::Separator();
+        const bool advanced = currComponentSelected >= 0 && currComponentSelected < components.size()
+            && components[currComponentSelected].name == "A1_PathTracing";
+        if (advanced) studySettings();
+        else {
+            cameraSetting();
+            ImGui::Separator();
+            renderSetting();
+            ImGui::Separator();
+            ambientSetting();
+        }
+        ImGui::Separator();
+        if (componentManager.getState()!=ComponentManager::State::IDLING) {
+            ImGui::TextUnformatted("Rendering...");
+            return;
+        }
         if (ImGui::Button("Render")) {
+            if (advanced) {
+                auto scene=std::make_shared<Scene>();
+                scene->study=study;
+                componentManager.exec<RenderComponent>(components[currComponentSelected],scene);
+                return;
+            }
             if (currComponentSelected != -1 && currComponentSelected < components.size()) {
                 // 创建场景并执行渲染
                 auto& rs = manager.renderSettingsManager;
