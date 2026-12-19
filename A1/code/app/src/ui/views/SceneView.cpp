@@ -26,9 +26,30 @@ namespace NRenderer
     }
 
     void SceneView::studySettings() {
-        const char* presets[]={"HDR Glass Orb","Celadon","Glass Still Life","Pool","Perfume"};
-        ImGui::Combo("Scene", &study.preset, presets, 5);
-        if (study.preset==0) {
+        const char* presets[]={"HDR Glass Orb","Celadon","Glass Still Life","Pool","Perfume","Caustic Studio","Glass Sampling","Glass Steps","IOR Test","Dispersion Test"};
+        int next=study.preset;
+        if (ImGui::Combo("Scene", &next, presets, int(std::size(presets))))
+            study.selectPreset(next);
+        if (study.preset==indexPreset) {
+            ImGui::TextUnformatted("Autumn Crossing / neutral glass");
+            const char* labels[]={"1.00","1.33","1.51","2.42"};
+            for (int i=0;i<4;++i) {
+                if (i%2) ImGui::SameLine();
+                if (ImGui::RadioButton(labels[i],study.ior==testIndices[i])) study.ior=testIndices[i];
+            }
+        }
+        if (study.preset==dispersionPreset) {
+            ImGui::TextUnformatted("Grayscale bands / IOR 1.51");
+            const char* labels[]={"Off","Vd 60","Vd 30","Vd 15"};
+            for (int i=0;i<4;++i) {
+                if (i%2) ImGui::SameLine();
+                if (ImGui::RadioButton(labels[i],(study.dispersion ? study.abbe : 0.f)==testAbbe[i])) {
+                    study.dispersion=i!=0;
+                    study.abbe=i ? testAbbe[i] : 15.f;
+                }
+            }
+        }
+        if (study.preset==0 || study.preset==6 || study.preset==7) {
             if (ImGui::BeginCombo("HDR", panoramas[study.panorama].title)) {
                 for (int i=0; i<int(std::size(panoramas)); ++i) {
                     if (ImGui::Selectable(panoramas[i].title,study.panorama==i)) {
@@ -39,16 +60,40 @@ namespace NRenderer
                 }
                 ImGui::EndCombo();
             }
-            ImGui::SliderFloat("IOR",&study.ior,1.f,2.5f,"%.3f");
             ImGui::SliderFloat("Yaw",&study.yaw,0.f,360.f,"%.1f");
             ImGui::SliderFloat("Exposure",&study.exposure,.05f,5.f,"%.2f");
+        }
+        if (study.preset==samplingPreset) {
+            ImGui::InputInt("Seed",&study.seed,1,5);
+            study.seed=std::clamp(study.seed,0,14000);
+            ImGui::SliderFloat("Roughness",&study.roughness,.02f,.5f,"%.3f");
+            study.roughness=std::clamp(study.roughness,.02f,.5f);
+            ImGui::SliderFloat("IOR",&study.ior,1.f,2.5f,"%.3f");
+        }
+        if (study.preset==7) {
+            const char* steps[]={"Diffuse","Mirror","Fixed reflection","Fresnel"};
+            ImGui::Combo("Material",&study.glassStage,steps,int(std::size(steps)));
+        }
+        if (study.preset==0 || study.preset==5 || (study.preset==7 && study.glassStage>=2)) {
+            ImGui::SliderFloat("IOR",&study.ior,1.f,2.5f,"%.3f");
+            if (study.preset==7 && study.glassStage==2)
+                ImGui::TextUnformatted("Constant reflectance at normal incidence");
+            else {
+                ImGui::Checkbox("Dispersion", &study.dispersion);
+                if (study.dispersion) {
+                    ImGui::SliderFloat("Abbe Vd",&study.abbe,15.f,90.f,"%.1f");
+                    study.abbe=std::clamp(study.abbe,15.f,90.f);
+                    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Lower Vd increases color separation.");
+                }
+                if (study.preset==5 || study.preset==7) ImGui::Checkbox("Caustics",&study.caustics);
+            }
         }
         const char* samplers[]={"Random","Halton","Adaptive Halton"};
         ImGui::Combo("Sampling",&study.sampler,samplers,3);
         ImGui::InputInt("Width",&study.width,40,200);
         ImGui::InputInt("SPP",&study.samples,8,32);
         ImGui::SliderInt("Bounces",&study.bounces,2,16);
-        ImGui::Checkbox("Denoise",&study.denoise);
+        if (!study.opticalTest()) ImGui::Checkbox("Denoise",&study.denoise);
         study.width=std::clamp(study.width,80,2560);
         study.samples=std::clamp(study.samples,study.sampler==2 ? 16 : 1,1024);
         study.bounces=std::clamp(study.bounces,2,16);

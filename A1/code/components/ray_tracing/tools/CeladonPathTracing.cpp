@@ -1,6 +1,7 @@
 #include "AreaLightSampler.hpp"
 #include "StudyRenderer.hpp"
 #include "Environment.hpp"
+#include "CausticMap.hpp"
 #include "KDTree.hpp"
 #include "Random.hpp"
 
@@ -50,7 +51,7 @@ namespace Celadon {
                 , right(glm::normalize(glm::cross(forward, Vec3{0, 1, 0})))
                 , up(glm::cross(right, forward))
                 , focus(glm::dot(study.focusOn - eye, forward))
-                , aspect(aspect), aperture(study.subject == Subject::Celadon ? 1.f : (study.subject==Subject::Orb ? .43f : .32f)),
+                , aspect(aspect), aperture(study.subject == Subject::Celadon ? 1.f : (study.subject==Subject::Orb ? .43f : (study.subject==Subject::Studio ? .17f : .32f))),
                   halfGate(.018f/(study.subject == Subject::Pool ? .058f : .085f)) {}
 
             Ray shoot(float u, float v, const Vec2& sample) const {
@@ -221,17 +222,73 @@ namespace Celadon {
                 std::sqrt(direction.y));
         }
 
+        // GGX visible-normal sampling in the local frame of the incident ray.
+        // Smith's incident masking is included in the sampling density.
+        Vec3 visibleNormal(Vec3 n, Vec3 wo, float alpha, Vec2 uv) {
+            Vec3 x=worldDirection(n,{1,0},0), y=glm::cross(n,x);
+            Vec3 v=glm::normalize(Vec3{alpha*glm::dot(wo,x),alpha*glm::dot(wo,y),
+                                       std::max(1.e-6f,glm::dot(wo,n))});
+            Vec3 t=v.z<.999999f ? glm::normalize(Vec3{-v.y,v.x,0}) : Vec3{1,0,0};
+            Vec2 d=disk(uv.x,uv.y);
+            d.y=std::lerp(std::sqrt(std::max(0.f,1-d.x*d.x)),d.y,.5f*(1+v.z));
+            Vec3 h=d.x*t+d.y*glm::cross(v,t)+std::sqrt(std::max(0.f,1-glm::dot(d,d)))*v;
+            return glm::normalize(alpha*(h.x*x+h.y*y)+std::max(1.e-7f,h.z)*n);
+        }
+
+        struct GlassSamples { Vec3 face[2]; };
+
         class Integrator {
         public:
-            Integrator(const Study& scene, const Settings& settings) : study(scene),
+            Integrator(const Study& scene, const Settings& settings) : study(scene), stage(settings.stage),
                 environment(settings.hdr,settings.angle,settings.exposure) {
+                if (settings.subject==Subject::Sampling) {
+                    if (!environment || !(settings.roughness>=.02f && settings.roughness<=.5f &&
+                        settings.ior>=1.f && settings.ior<=2.5f))
+                        throw std::invalid_argument("Glass Sampling needs HDR, roughness 0.02..0.5, IOR 1..2.5");
+                    alpha=settings.roughness*settings.roughness;
+                }
+                if (settings.subject==Subject::Orb || settings.subject==Subject::Studio) {
+                    const float nd=settings.ior, vd=settings.abbe;
+                    if (!(nd>=1 && nd<=2.5f && (vd==0 || (vd>=15 && vd<=90))))
+                        throw std::invalid_argument("Orb requires IOR 1 to 2.5 and Abbe 0 or 15 to 90.");
+                    disperse=vd>0 && nd>1;
+                    if (disperse) {
+                        // Two-term Cauchy fit anchored at d, with nF-nC=(nd-1)/Vd.
+                        constexpr auto inv2=[](double nm){return 1.0/(nm*nm);};
+                        const double b=(nd-1.0)/(vd*(inv2(486.1)-inv2(656.3)));
+                        auto index=[&](double nm){return float(nd+b*(inv2(nm)-inv2(587.6)));};
+                        indices={index(656.3),nd,index(486.1)};
+                    }
+                }
+                if (settings.subject==Subject::Studio)
+                    caustic.build(study,disperse ? indices : RGB{settings.ior},settings.caustics);
                 tree.reset(study.scene.sphereBuffer, study.scene.triangleBuffer,
                     study.scene.planeBuffer, true);
                 lights.reset(study.scene.areaLightBuffer);
             }
 
-            RGB trace(Ray ray, Random& rng, Vec2 firstLightSample, unsigned bounces,
-                RayTracing::QueryStatistics& stats, RGB* first, const Vec3* scatterSample, bool primary=true) const {
+            RGB trace(Ray ray, Random& rng, Vec2 light, unsigned depth,
+                RayTracing::QueryStatistics& stats, RGB* first, const Vec3* scatter, const GlassSamples* glass) const {
+                if (!disperse) return path(ray,rng,light,depth,stats,first,scatter,0.f,true,glass);
+                // Share camera and random samples across bands to reduce color noise.
+                RGB result{0};
+                for (int c=0;c<3;++c) {
+                    auto stream=rng;
+                    result[c]=path(ray,stream,light,depth,stats,nullptr,scatter,indices[c])[c];
+                }
+                return result;
+            }
+
+        private:
+            CausticMap caustic;
+            RGB indices{0};
+            bool disperse=false;
+            float alpha=0;
+
+            RGB path(Ray ray, Random& rng, Vec2 firstLightSample, unsigned bounces,
+                RayTracing::QueryStatistics& stats, RGB* first, const Vec3* scatterSample, float band, bool primary=true,
+                const GlassSamples* glass=nullptr) const {
+                bool firstDiffuse=true;
                 RGB radiance{0}, throughput{1};
                 float previousPdf = 0;
                 bool delta = false;
@@ -256,10 +313,16 @@ namespace Celadon {
                         break;
                     }
                     if (!hit) {
+                        if (study.subject==Subject::Studio) {
+                            RGB background=CausticMap::sky(ray.direction);
+                            if (environment) background+=environment.lookup(ray.direction);
+                            radiance+=throughput*background;
+                            break;
+                        }
                         if (environment) {
                             float pdf;
                             const auto incoming=environment.lookup(ray.direction,&pdf);
-                            const float weight=(delta || bounce==0) ? 1.f : powerWeight(previousPdf,pdf);
+                            const float weight=(alpha>0 || delta || bounce==0) ? 1.f : powerWeight(previousPdf,pdf);
                             radiance+=throughput*incoming*weight;
                             break;
                         }
@@ -279,41 +342,63 @@ namespace Celadon {
                     if (delta) {
                         const Vec3 p = hit->hitPoint;
                         Vec3 n = surface.normal;
+                        if (stage==GlassStage::Diffuse) {
+                            radiance+=throughput*caustic.matteSphere(p,n);
+                            break;
+                        }
                         if (mat.ripple) {
                             const float a = 12*p.z + 3*std::sin(2*p.x) + .8f*std::sin(9*p.x);
                             const float b = 24*p.z - 6*p.x + 1.7f*std::sin(5*p.x+3*p.z);
                             n = glm::normalize(n + Vec3{.022f*std::cos(a)+.018f*std::sin(b),
                                 0, .058f*std::cos(a)+.031f*std::cos(b)+.016f*std::sin(48*p.z+8*p.x)});
                         }
+                        Vec3 facetSample{0};
+                        if (alpha>0) {
+                            facetSample=glass && bounce<2 ? glass->face[bounce] :
+                                Vec3{float(rng.uniform()),float(rng.uniform()),float(rng.uniform())};
+                            n=visibleNormal(n,-ray.direction,alpha,{facetSample.x,facetSample.y});
+                        }
                         Vec3 d = glm::reflect(ray.direction,n);
+                        bool transmitted=false;
+                        if (stage==GlassStage::Mirror) {
+                            ray={offset(p,surface.geometricNormal),glm::normalize(d)};
+                            continue;
+                        }
                         if (mat.ior < 0) {
                             throughput *= mat.color;
                         } else {
                             const bool leave = depth && media[depth] == &mat;
-                            const float from = depth ? media[depth]->ior : 1.f;
-                            const float to = leave ? (depth>1 ? media[depth-1]->ior : 1.f) : mat.ior;
+                            auto index=[band](const Surface* medium) {
+                                return medium ? (band>0 ? band : medium->ior) : 1.f;
+                            };
+                            const float from=index(media[depth]);
+                            const float to=index(leave ? media[depth-1] : &mat);
                             const Vec3 t = glm::refract(ray.direction,n,from/to);
                             const float cosI = std::clamp(-glm::dot(ray.direction,n),0.f,1.f);
                             const float cosT = std::max(0.f,-glm::dot(t,n));
                             if (cosT > 0) {
                                 const float rs = (from*cosI-to*cosT)/(from*cosI+to*cosT);
                                 const float rp = (from*cosT-to*cosI)/(from*cosT+to*cosI);
-                                const float F=.5f*(rs*rs+rp*rp);
-                                // Split the first two interfaces of the isolated sphere.
+                                const float r0=(from-to)/(from+to);
+                                const float F=stage==GlassStage::Fixed ? r0*r0 : .5f*(rs*rs+rp*rp);
+                                // Continue splitting internal reflections in the studio to avoid noisy highlights.
                                 // Spawn only the branch in air, so each child starts outside.
-                                const bool split=environment && primary && bounce<2 &&
-                                    ((bounce==0 && !depth) || (bounce==1 && leave));
+                                const bool split=(study.subject==Subject::Studio && primary && (bounce==0 || leave)) ||
+                                    (environment && alpha==0 && primary && bounce<2 &&
+                                    ((bounce==0 && !depth) || (bounce==1 && leave)));
                                 if (split) {
                                     const Vec3 ext=leave ? t : d;
                                     const Vec3 g=surface.geometricNormal;
                                     const Ray child{offset(p,leave ? -g : g),glm::normalize(ext)};
                                     const Vec2 uv{float(rng.uniform()),float(rng.uniform())};
                                     const float factor=leave ? (1-F)*from*from/(to*to) : F;
-                                    radiance+=throughput*factor*trace(child,rng,uv,bounces-bounce-1,
-                                        stats,nullptr,nullptr,false);
+                                    radiance+=throughput*factor*path(child,rng,uv,bounces-bounce-1,
+                                        stats,nullptr,nullptr,band,false);
                                     throughput*=leave ? F : (1-F);
+                                    if (study.subject==Subject::Studio && glm::all(glm::lessThan(throughput,RGB{1.e-5f}))) break;
                                 }
-                                if (split ? !leave : rng.uniform() >= F) {
+                                if (split ? !leave : (alpha>0 ? facetSample.z : rng.uniform()) >= F) {
+                                    transmitted=true;
                                     d = t;
                                     throughput *= (from*from)/(to*to);
                                     if (leave) --depth;
@@ -322,16 +407,28 @@ namespace Celadon {
                             }
                         }
                         const Vec3 g = surface.geometricNormal;
+                        if (alpha>0) {
+                            // Reject directions below the wrong geometric hemisphere.
+                            float c=glm::dot(d,g)*(transmitted ? -1.f : 1.f);
+                            if (c<=0) break;
+                            throughput*=masking(c,alpha*alpha);
+                        }
                         ray = {offset(p,glm::dot(d,g)>0 ? g : -g),glm::normalize(d)};
                         continue;
                     }
+                    if (study.subject==Subject::Studio) {
+                        radiance+=throughput*caustic.floorRadiance(hit->hitPoint,mat.color);
+                        break;
+                    }
                     // Broaden very narrow reflected light paths after the first event.
                     if (bounce > 0) surface.alpha = std::max(surface.alpha, .13f);
-                    const Vec2 lightSample = bounce == 0 ? firstLightSample
+                    const bool stratify=alpha>0 ? firstDiffuse : bounce==0;
+                    firstDiffuse=false;
+                    const Vec2 lightSample = stratify ? firstLightSample
                         : Vec2{float(rng.uniform()), float(rng.uniform())};
                     radiance += throughput * direct(hit->hitPoint, surface, lightSample, rng, stats);
                     if (first && bounce == 0) *first = radiance;
-                    const Vec3 incoming = sampleSurface(surface, rng, bounce == 0 ? scatterSample : nullptr);
+                    const Vec3 incoming = sampleSurface(surface, rng, stratify ? scatterSample : nullptr);
                     const auto scatter = evaluate(surface, incoming);
                     if (scatter.pdf <= 1e-8f) break;
                     throughput *= scatter.value * (scatter.cosine / scatter.pdf);
@@ -349,6 +446,7 @@ namespace Celadon {
 
         private:
             const Study& study;
+            GlassStage stage;
             Environment environment;
             RayTracing::KDTree tree;
             RayTracing::AreaLightSampler lights;
@@ -387,7 +485,9 @@ namespace Celadon {
 
             RGB direct(Vec3 point, const Shading& surface, Vec2 sample, Random& rng,
                 RayTracing::QueryStatistics& stats) const {
-                if (environment) {
+                // Sampling scene: next-event estimation for the panel, BSDF
+                // continuation for the panorama (hence unit MIS weight on misses).
+                if (environment && alpha==0) {
                     float pdf;
                     const auto wi=environment.sample(sample,pdf);
                     const auto bsdf=evaluate(surface,wi);
@@ -459,9 +559,14 @@ namespace Celadon {
 
     std::vector<Pixel> render(const Settings& settings, const std::filesystem::path& outputPath) {
         const unsigned height = settings.width * 3 / 5;
-        const auto study = settings.subject == Subject::Celadon ? makeStudy() : makeShowcase(settings.subject,settings.ior);
+        auto study = settings.subject == Subject::Celadon ? makeStudy() : makeShowcase(settings.subject,settings.ior);
+        if (settings.opticalTest) {
+            if (settings.subject!=Subject::Orb) throw std::invalid_argument("Optics requires an orb");
+            for(auto& m:study.surfaces) m.absorption=RGB{0};
+        }
         const Integrator integrator(study,settings);
-        const Lens lens(study, float(settings.width) / height);
+        Lens lens(study, float(settings.width) / height);
+        if (settings.opticalTest) lens.aperture=0;
         const unsigned width = settings.width;
         const size_t pixels = size_t(width) * height;
         const unsigned pilot = settings.adaptive ? std::clamp(settings.samples / 24, 3u, 16u) : 0;
@@ -470,6 +575,12 @@ namespace Celadon {
         for (unsigned i = 0; i < limit; ++i)
             sequence[i] = {radicalInverse(i + 1, 2), radicalInverse(i + 1, 3)};
         // Distinct Halton dimensions for light position and first BSDF sample.
+        const bool bench=settings.subject==Subject::Sampling;
+        std::vector<GlassSamples> facets(bench && settings.qmc ? limit : 0);
+        for (unsigned i=0;i<facets.size();++i) {
+            facets[i].face[0]={radicalInverse(i+1,11),radicalInverse(i+1,13),radicalInverse(i+1,17)};
+            facets[i].face[1]={radicalInverse(i+1,19),radicalInverse(i+1,23),radicalInverse(i+1,29)};
+        }
         std::vector<Vec3> scattering(limit);
         if (settings.qmc) for (unsigned i = 0; i < limit; ++i)
             scattering[i] = {radicalInverse(i+1,5), radicalInverse(i+1,7), radicalInverse(i+1,11)};
@@ -480,7 +591,8 @@ namespace Celadon {
         auto pass = [&](bool preview) {
             std::atomic<unsigned> row{0};
             // Disjoint random streams for pilot, production and legacy reference.
-            const unsigned base = preview ? 200000 : (settings.independent ? 100000 : 0);
+            // Keep pilot, production, reference and rotation IDs disjoint across trials.
+            const unsigned base = settings.seed*300000u + (preview ? 200000u : (settings.independent ? 100000u : 0u));
             auto rows = [&] {
                 RayTracing::QueryStatistics stats;
                 for (unsigned y = row++; y < height; y = row++) {
@@ -493,22 +605,31 @@ namespace Celadon {
                         const Vec2 shift{float(scramble.uniform()), float(scramble.uniform())};
                         const Vec3 scatterShift{float(scramble.uniform()), float(scramble.uniform()),
                             float(scramble.uniform())};
+                        GlassSamples rotation{};
+                        if (!facets.empty()) for(auto& f:rotation.face)
+                            f={float(scramble.uniform()),float(scramble.uniform()),float(scramble.uniform())};
                         for (unsigned s = 0; s < n; ++s) {
                             Random rng(RayTracing::sampleSeed(x, y, base + s));
                             const float dx = (s + float(rng.uniform())) / n;
                             const float dy = float(rng.uniform());
                             const float u = float(rng.uniform()), v = float(rng.uniform());
                             const Vec3 directionSample = glm::fract(scattering[s] + scatterShift);
+                            const bool halton=settings.qmc && !preview;
+                            Vec2 emitter=glm::fract(sequence[s]+shift);
+                            if (bench && !halton) emitter={float(rng.uniform()),float(rng.uniform())};
+                            GlassSamples sampled{};
+                            if (bench && halton) for (int j=0;j<2;++j)
+                                sampled.face[j]=glm::fract(facets[s].face[j]+rotation.face[j]);
                             RGB first{0};
                             const RGB value = integrator.trace(lens.shoot((x + dx) / width,
-                                (y + dy) / height, disk(u, v)), rng, glm::fract(sequence[s] + shift),
+                                (y + dy) / height, disk(u, v)), rng, emitter,
                                 settings.bounces, stats, preview ? &first : nullptr,
-                                settings.qmc && !preview ? &directionSample : nullptr);
+                                halton ? &directionSample : nullptr, bench && halton ? &sampled : nullptr);
                             if (preview) {
                                 // The stratified emitter sequence already reduces direct-light variance.
                                 const RGB yWeights{.2126f,.7152f,.0722f};
                                 brightness += glm::dot(value, yWeights) / n;
-                                const float l = glm::dot(value - .75f*first, yWeights);
+                                const float l = glm::dot(bench ? value : value - .75f*first, yWeights);
                                 const float delta = l - mean;
                                 mean += delta / (s + 1);
                                 m2 += delta * (l - mean);
@@ -520,8 +641,8 @@ namespace Celadon {
                                 * (1 + brightness) * (1 + brightness)), 0.f, 3.f);
                         } else {
                             Random grain(RayTracing::sampleSeed(x, y, 4293));
-                            const float mono = (float(grain.uniform()) + float(grain.uniform()) - 1) * .006f;
-                            image[index] = encode(sum / float(n), mono, settings.subject==Subject::Orb);
+                            const float mono = (bench || settings.opticalTest) ? 0.f : (float(grain.uniform()) + float(grain.uniform()) - 1) * .006f;
+                            image[index] = encode(sum / float(n), mono, bench || settings.subject==Subject::Orb || settings.subject==Subject::Studio);
                         }
                     }
                 }
@@ -574,6 +695,18 @@ namespace Celadon {
                 mapPath.replace_extension(".samples.pgm");
                 std::ofstream map(mapPath, std::ios::binary);
                 map << "P5\n" << width << ' ' << height << "\n255\n";
+                if (bench) {
+                    auto exactPath=outputPath;
+                    exactPath.replace_extension(".counts.pgm");
+                    std::ofstream exact(exactPath,std::ios::binary);
+                    exact<<"P5\n"<<width<<' '<<height<<"\n65535\n";
+                    for(auto n:counts) {
+                        exact.put(char((n+pilot)>>8));
+                        exact.put(char((n+pilot)&255));
+                    }
+                    exact.close();
+                    if(!exact) throw std::runtime_error("Cannot write sample counts");
+                }
                 for (auto n : counts) map.put(char(std::min(255u, (n + pilot)*128/settings.samples)));
                 map.close();
                 if (!map) throw std::runtime_error("Cannot write allocation map.");
@@ -583,6 +716,8 @@ namespace Celadon {
                       << *hi+pilot << ", paths " << pixels*settings.samples << '\n';
         }
         pass(false);
+        const auto traced=std::chrono::steady_clock::now();
+        if (bench) std::cout<<"TraceSeconds "<<std::chrono::duration<double>(traced-started).count()<<"\n";
         const auto save = [&](const std::filesystem::path& path, const auto& data) {
             std::ofstream out(path, std::ios::binary);
             out << "P6\n" << width << ' ' << height << "\n255\n";

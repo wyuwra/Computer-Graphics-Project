@@ -108,7 +108,7 @@ target_link_libraries(CeladonStudy PRIVATE StudyRenderer)
 target_sources(RayTracing PRIVATE src/StudyAdapter.cpp)
 target_link_libraries(RayTracing PRIVATE StudyRenderer)
 add_dependencies(NRenderer RayTracing)
-foreach(name lago_disola autumn_crossing noordhoek_sunset winter_lake_01)
+foreach(name lago_disola autumn_crossing noordhoek_sunset winter_lake_01 bands)
     configure_file("${PROJECT_SOURCE_DIR}/../resource/ray_tracing/hdr/${name}.hdr"
                    "${CMAKE_BINARY_DIR}/hdr/${name}.hdr" COPYONLY)
 endforeach()

@@ -263,7 +263,18 @@ namespace Celadon {
         s.subject=subject;
         const auto stone=surface(s,{.74f,.63f,.48f});
         const auto gold=optic(s,-1,{.97f,.71f,.37f});
-        if(subject==Subject::Orb) {
+        if(subject==Subject::Sampling) {
+            const auto glass=optic(s,ior,{.12f,.034f,.018f});
+            ball(s,glass,{0,1.0003f,0},1.f);
+            plane(s,surface(s,{.55f,.58f,.63f}),{-50,0,-50},{100,0,0},{0,0,100},{0,1,0});
+            panel(s,{-3.6f,4.7f,-1.3f},{0,0,0},2.35f,1.65f,{12.f,9.5f,7.f});
+            s.eye={.45f,5.25f,11.05f}; s.lookAt={.45f,.75f,0};
+        } else if(subject==Subject::Studio) {
+            const auto glass=optic(s,ior,{.048f,.011f,.017f});
+            ball(s,glass,{0,1.0003f,0},1.f);
+            plane(s,surface(s,{.57f,.55f,.51f}),{-50,0,-50},{100,0,0},{0,0,100},{0,1,0});
+            s.eye={.77f,5.68f,11.68f}; s.lookAt={.77f,.72f,0};
+        } else if(subject==Subject::Orb) {
             const auto crystal=optic(s,ior,{.061f,.014f,.009f});
             ball(s,crystal,{0,1.0003f,0},1.f);
             s.eye={0,1.51f,10.8f}; s.lookAt={0,.97f,0};

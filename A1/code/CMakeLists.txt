@@ -67,8 +67,10 @@ target_include_directories(${PROJECT_NAME} PRIVATE "./app/include")
 
 # Google Test
 enable_testing()
-add_subdirectory("${DEPENDENCES_DIR}/gtest")
-add_subdirectory(test)
+if(EXISTS "${PROJECT_SOURCE_DIR}/test/CMakeLists.txt")
+    add_subdirectory("${DEPENDENCES_DIR}/gtest")
+    add_subdirectory(test)
+endif()
 
 # Components
 add_subdirectory("${COMPONENTS_DIR}")

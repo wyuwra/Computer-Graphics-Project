@@ -5,7 +5,7 @@
 #include <vector>
 
 namespace Celadon {
-    enum class Subject { Celadon, Glass, Pool, Perfume, Orb };
+    enum class Subject { Celadon, Glass, Pool, Perfume, Orb, Studio, Sampling };
     struct Surface {
         NRenderer::RGB color;
         float roughness;

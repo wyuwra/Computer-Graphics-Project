@@ -11,7 +11,8 @@ namespace StudyPlugin {
             using namespace Celadon;
             const auto& o = scene->study;
             constexpr Subject subjects[] = {Subject::Orb, Subject::Celadon, Subject::Glass,
-                                            Subject::Pool, Subject::Perfume};
+                                            Subject::Pool, Subject::Perfume, Subject::Studio, Subject::Sampling, Subject::Studio,
+                                            Subject::Orb, Subject::Orb};
             if (unsigned(o.preset)>=std::size(subjects) || unsigned(o.panorama)>=std::size(NRenderer::panoramas)
                 || unsigned(o.sampler)>2 || o.width<80 || o.width>2560 || o.samples<1 || o.samples>1024
                 || o.bounces<2 || o.bounces>16 || (o.sampler==2 && o.samples<16)
@@ -25,17 +26,33 @@ namespace StudyPlugin {
             s.independent=true;
             s.adaptive=o.sampler==2;
             s.qmc=o.sampler!=0;
-            s.denoise=o.denoise;
-            if (s.subject==Subject::Orb) {
+            s.opticalTest=o.opticalTest();
+            s.denoise=o.denoise && !s.opticalTest;
+            if (s.subject==Subject::Sampling) {
+                if (unsigned(o.seed)>14000) throw std::invalid_argument("Invalid sample seed");
+                s.seed=unsigned(o.seed);
+            }
+            if (o.preset==7) {
+                if (unsigned(o.glassStage)>3) throw std::invalid_argument("Invalid glass stage");
+                s.stage=static_cast<GlassStage>(o.glassStage);
+            }
+            if (s.subject==Subject::Orb || s.subject==Subject::Sampling || o.preset==7) {
+                s.roughness=o.roughness;
+                s.ior=o.ior;
                 wchar_t exe[32768];
                 const auto length=GetModuleFileNameW(nullptr,exe,DWORD(std::size(exe)));
                 if (!length || length>=std::size(exe)) throw std::runtime_error("Cannot locate executable");
                 auto dir=std::filesystem::path(exe).parent_path();
                 if (!std::filesystem::exists(dir/"hdr")) dir=dir.parent_path();
-                s.hdr=dir/"hdr"/NRenderer::panoramas[o.panorama].file;
-                s.ior=o.ior;
+                const auto& env=o.preset==NRenderer::dispersionPreset ? NRenderer::stripes : NRenderer::panoramas[o.panorama];
+                s.hdr=dir/"hdr"/env.file;
                 s.angle=o.yaw;
                 s.exposure=o.exposure;
+            }
+            if (s.subject==Subject::Orb || s.subject==Subject::Studio) {
+                s.ior=o.ior;
+                s.abbe=o.preset!=NRenderer::indexPreset && o.dispersion && s.stage==GlassStage::Fresnel ? o.abbe : 0.f;
+                s.caustics=o.caustics && s.stage==GlassStage::Fresnel;
             }
             const auto pixels=Celadon::render(s);
             std::vector<NRenderer::RGBA> rgba;

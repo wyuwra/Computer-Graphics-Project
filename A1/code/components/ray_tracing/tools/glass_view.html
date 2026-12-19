@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>A1 · 玻璃球采样实验</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;width:min(1360px,94%);font:15px/1.55 system-ui;color:#173146;background:#f4f6f7;padding:28px 0 70px}
+header,.row,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,.row{justify-content:space-between}small,footer{color:#557184}a{color:#116873}
+h1,h2,p{margin:8px 0}h1{font-size:clamp(24px,4vw,34px)}h2{font-size:21px;margin-top:30px}
+button{background:white;border:1px solid #c4d1d5;border-radius:6px;padding:8px 16px;color:#214255;cursor:pointer;font:inherit}
+button[aria-pressed=true]{background:#124b53;color:#fff}button:hover{border-color:#124b53}
+main,.pair{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:15px 0}
+.pair{grid-template-columns:1fr 1fr;align-items:center}article{background:white;padding:12px;border-radius:10px;min-width:0}
+img,canvas{display:block;width:100%;border-radius:4px}canvas{margin-top:8px}
+b{font-size:17px}article .row{margin:0 0 10px}section{position:relative;cursor:crosshair}
+i{position:absolute;border:1px solid #fff;box-shadow:0 0 0 1px #1238;width:20%;height:20%;pointer-events:none}
+table{width:100%;border-collapse:collapse;text-align:right;background:white;font-variant-numeric:tabular-nums;white-space:nowrap}
+td,th{padding:8px 12px;border-bottom:1px solid #dee6eb}th{background:#e2eaed}td:first-child,th:first-child{text-align:left}
+tr:nth-child(3n){border-bottom:2px solid #afc5cd}footer{margin-top:18px}
+@media(max-width:750px){main,.pair{grid-template-columns:1fr}article{padding:8px}nav{gap:6px}button{padding:6px 10px}}
+</style>
+<header><div><small>A1　 /　PATH TRACING　 /　WINTER LAKE</small><h1>玻璃球采样实验</h1></div>
+<nav><a href="matrix.png">十二图对照</a>　<a href="curves.pdf">矢量曲线</a>　<a href="metrics.csv">原始数据</a></nav></header>
+<p>480 × 288　·　IOR 1.51　·　粗糙度 0.15　·　最多 10 次反弹　·　关闭去噪</p>
+<h2>相同采样预算下的画质</h2>
+<div class="row"><nav id="spp"></nav><nav id="regions"></nav></div>
+<p><small>点击任意渲染图选择局部区域，三列下方同步显示框内的像素。</small></p>
+<main></main>
+<p id="summary"></p>
+<div class="pair"><article><div class="row"><b>独立参考图</b><small>4096 SPP · Random</small></div><a href="reference.png"><img src="reference.png" alt="高采样参考图"></a></article>
+<article><div class="row"><b>自适应采样分布</b><small id="range"></small></div><img id="map" alt="包含预采样的每像素路径数"></article></div>
+<h2>误差与耗时</h2><img src="curves.png" alt="每像素采样数和误差的关系，以及追踪耗时和峰值信噪比的关系">
+<p>误差在 8 位 RGB 图像上计算。RMSE 越低、PSNR 越高，表示与参考图越接近。</p>
+<div style="overflow:auto"><table><thead><tr><th>方法</th><th>平均 SPP</th><th>每像素范围</th><th>RMSE</th><th>PSNR / dB</th><th>耗时 / s</th></tr></thead><tbody></tbody></table></div>
+<footer>16 线程，三轮轮换运行次序，耗时取中位数。包含预采样、样本分配及采样分布图写入，不含场景初始化及最终图像保存。各轮使用相同随机序列。参考图使用独立序列。</footer>
+<script>
+const data=/*DATA*/,names={fixed:'Random',qmc:'Halton',adaptive:'Adaptive Halton'},find=s=>document.querySelector(s);
+let spp=64,x=284,y=222;
+function crop(a){
+ const img=a.querySelector('img'), box=a.querySelector('i'), ctx=a.querySelector('canvas').getContext('2d');
+ const l=Math.round(Math.max(0,Math.min(384,x-48))),t=Math.round(Math.max(0,Math.min(230,y-29)));
+ box.style.left=l/4.8+'%';box.style.top=t/2.88+'%';box.style.height=58/2.88+'%';
+ if(img.naturalWidth){ctx.imageSmoothingEnabled=false;ctx.drawImage(img,l,t,96,58,0,0,480,290)}
+}
+function pick(a,b){x=a;y=b;document.querySelectorAll('main article').forEach(crop)}
+function draw(){
+ find('main').replaceChildren();
+ let rows=data.filter(r=>+r.spp===spp);
+ for(const r of rows){
+   const a=document.createElement('article');
+   a.innerHTML='<div class="row"><b>'+names[r.mode]+'</b><small>RMSE '+Number(r.rmse_rgb8).toFixed(3)+' · '+Number(r.median_seconds).toFixed(3)+' s</small></div><section><img alt="'+names[r.mode]+'"><i></i></section><canvas width="480" height="290"></canvas>';
+   find('main').append(a);const img=a.querySelector('img');img.onload=()=>crop(a);
+   img.onclick=e=>pick(e.offsetX*480/img.width,e.offsetY*288/img.height);
+   img.src=r.mode+'_'+spp+'.png';
+ }
+ const best=rows.reduce((a,b)=>+a.rmse_rgb8<+b.rmse_rgb8?a:b), ad=rows.find(r=>r.mode==='adaptive');
+ find('#summary').textContent='每种方法共追踪 '+Number(ad.paths).toLocaleString()+' 条相机路径。这一档中 '+names[best.mode]+' 的误差最低。';
+ find('#map').src='heat_'+spp+'.png';find('#range').textContent=ad.min_spp+' – '+ad.max_spp+' SPP，含预采样';
+ document.querySelectorAll('#spp button').forEach(b=>b.setAttribute('aria-pressed',parseInt(b.textContent)===spp));
+}
+for(let n of [16,64,256,512]){let b=document.createElement('button');b.textContent=n+' SPP';b.onclick=()=>{spp=n;draw()};find('#spp').append(b)}
+for(let [s,a,b] of [['球面高光',146,65],['折射边缘',183,173],['透射光斑',284,222]]){let el=document.createElement('button');el.textContent=s;el.onclick=()=>pick(a,b);find('#regions').append(el)}
+for(let r of data){let row=find('tbody').insertRow();for(let v of [names[r.mode],r.spp,r.min_spp+' – '+r.max_spp,(+r.rmse_rgb8).toFixed(3),(+r.psnr_db).toFixed(2),(+r.median_seconds).toFixed(3)])row.insertCell().textContent=v}
+draw();
+</script></html>

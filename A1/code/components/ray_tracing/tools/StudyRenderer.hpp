@@ -6,6 +6,7 @@
 #include <thread>
 
 namespace Celadon {
+    enum class GlassStage { Diffuse, Mirror, Fixed, Fresnel };
     using Pixel = std::array<unsigned char,3>;
     struct Settings {
         bool adaptive = false, independent = false, qmc = false;
@@ -13,6 +14,12 @@ namespace Celadon {
         std::filesystem::path hdr;
         float angle=0, exposure=1, ior=1.51f;
         bool denoise=true;
+        float abbe=0; // Zero disables three-band dispersion.
+        bool caustics=true;
+        float roughness=.18f;
+        GlassStage stage=GlassStage::Fresnel;
+        bool opticalTest=false; // Neutral glass, pinhole, no film grain.
+        unsigned seed=0;
         unsigned width = 640;
         unsigned samples = 128;
         unsigned bounces = 3;
