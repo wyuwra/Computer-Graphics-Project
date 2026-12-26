@@ -6,6 +6,9 @@ project(FluidSimulationSystem VERSION 1.0
 		LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
+if(MSVC)
+    add_compile_options($<$<COMPILE_LANGUAGE:CXX>:/openmp>)
+endif()
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # where to find the .h
 include_directories(

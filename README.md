@@ -1,7 +1,8 @@
-﻿# 计算机图形学大作业
+# 计算机图形学大作业
 
 - [A1 光线追踪](A1/README.md) 基于课程提供的 [NRenderer](https://gitee.com/nankaigraphics/nrenderer-comment) 框架。主要代码在 `A1/code/components/ray_tracing`，测试场景和 HDR 全景在 `A1/resource/ray_tracing`。
-- [A2 流体模拟](A2/) 预留给组员独立提交。
+- [A2 流体模拟](A2/README.md) 在课程粒子框架中实现二维和三维溃坝、运动固体交互、隐式曲面重建与水体折射。[查看动画](A2/report/demo.gif)
+- [联合实验报告 PDF](report/main.pdf) · [LaTeX 源文件](report/main.tex) · [编译说明](report/README.md)
 
 ## 编译和测试 A1
 
@@ -16,16 +17,3 @@ Set-Location A1/code/out/build/release
 ~~~
 
 程序输出原图 `preview.ppm` 和去噪版 `preview.clean.ppm`。其他场景的运行命令见 [A1 说明](A1/README.md)。
-
-## 提交 A2
-
-克隆本仓库后将 A2 项目放到 `A2/`，保留源码、依赖及运行说明，跳过原项目的 .git 和本地编译目录。在仓库根目录执行以下命令。
-
-~~~powershell
-git switch -c a2
-git add A2
-git commit -m "Add A2 fluid simulation"
-git push -u origin a2
-~~~
-
-在 GitHub 上发起合并到 main 的拉取请求。

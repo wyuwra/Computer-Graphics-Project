@@ -1,0 +1,327 @@
+\colstart
+\section{引言}
+在前期课程实验中，我们基于 NRenderer 框架实现了光线追踪、KD 树加速和光子映射等算法。第一部分选择 A1“光线跟踪核心算法改进”，以玻璃球为研究对象，考察光线穿过球体后如何形成倒像和焦散，以及在采样次数有限的条件下如何降低渲染误差。
+
+本文的主要工作包括以下三个方面。
+\begin{itemize}
+\setlength{\itemsep}{4pt}\setlength{\parsep}{0pt}
+\item 引入高动态范围环境贴图，结合菲涅尔方程和色散模型，模拟玻璃球表面的反射以及透过球体观察到的景物形变和彩边。
+\item 利用光子映射追踪平行光经过球面两次折射后的落点，估计桌面各处的辐照度，重现球体阴影中的焦散。
+\item 在 Halton 采样的基础上，根据像素亮度方差自适应地分配采样次数，减少玻璃球投射的亮斑附近的噪声。
+\end{itemize}
+
+下文将介绍上述方法的原理与实现，并通过对照实验分析玻璃球的成像效果，比较不同采样策略下的图像误差与渲染时间。
+
+\section{相关工作}
+基于图像的光照方法将远处环境的辐亮度记录在高动态范围图像中\cite{debevec}。同一环境可同时提供背景、反射像和透射像。对于透明介质，斯涅尔定律决定折射方向，菲涅尔方程给出反射与透射的能量比例\cite{dielectric}。当折射率随波长变化时，各波段的折射方向出现差异，由此产生色散。
+
+在漫反射表面上估计焦散时，有效入射方向往往只占半球的很小一部分。Jensen 提出的光子映射方法\cite{jensen}从光源追踪光子，再由表面邻域内的光子通量估计辐照度。本文利用接收面为平面的条件，以二维网格记录光子落点。
+
+
+对于微粗糙界面，Heitz 的可见微表面法线采样方法\cite{heitz}给出了与入射方向相关的法线分布。Halton 序列\cite{halton}则可使有限的样本较均匀地覆盖采样域。本文进一步考虑像素之间的方差差异，在固定总路径数的条件下调整各像素的采样次数。
+
+\colnext
+\section{方法}
+\subsection{本节简介}
+本文以玻璃球为例，分别研究透过球体看到的景物和透射光在桌面形成的亮斑。图 3.1 给出了这两种现象对应的光路。前者从相机出发，沿反射和折射方向查找环境中的景物。后者从光源出发，根据光子在桌面上的分布估计辐照度。
+
+本节先介绍玻璃球的光学模型和焦散计算方法，再讨论微粗糙玻璃表面的采样问题，最后说明各项算法在 NRenderer 中的执行流程。
+
+\subsection{玻璃球光学模型}
+\tagp{反射与折射}设入射光线的单位方向为 $\mathbf d$，指向入射介质的单位法线为 $\mathbf n$。根据反射定律，反射方向为
+\begin{equation}
+\mathbf r=\mathbf d-2(\mathbf d\cdot\mathbf n)\mathbf n .
+\end{equation}
+设界面两侧介质的折射率分别为 $n_i$ 和 $n_t$，由斯涅尔定律，入射角 $\theta_i$ 与折射角 $\theta_t$ 满足
+\begin{equation}
+n_i\sin\theta_i=n_t\sin\theta_t .
+\end{equation}
+程序用栈记录光线所在的介质。设空气和玻璃的折射率分别为 1 和 $n$，则光线进入球体时，折射率之比 $n_i/n_t$ 为 $1/n$，离开时为 $n$。若 $n_i\sin\theta_i>n_t$，光线发生全反射，介质栈保持不变。
+
+\tagp{菲涅尔反射}球面上各点的法线方向不同，反射光和透射光所占的比例也随之变化。令 $c_i=\cos\theta_i$、$c_t=\cos\theta_t$。当折射光存在时，两个偏振方向的振幅反射系数为
+\begin{equation}
+r_s=\frac{n_ic_i-n_tc_t}{n_ic_i+n_tc_t},\quad
+r_p=\frac{n_tc_i-n_ic_t}{n_tc_i+n_ic_t}.
+\end{equation}
+对于非偏振光，取两者的能量反射率的平均值
+\begin{equation}\label{eq:fresnel}
+F=\frac{r_s^2+r_p^2}{2}.
+\end{equation}
+在无吸收的界面处，反射和透射的能量比例分别为 $F$ 和 $1-F$。以折射率为 1.51 的玻璃为例，垂直入射时约有 $4.13\%$ 的光被反射。当视线接近球体轮廓时，入射角增大，球面上的反射像也更明显。
+\colend
+\clearpage
+{\centering
+\begin{tikzpicture}[x=1pt,y=1pt,font=\small,>=stealth,
+glass/.style={draw=blue!35!black,fill=cyan!5,line width=.7pt},
+eye/.style={draw=blue!55!black,line width=1pt},
+sun/.style={draw=orange!78!black,line width=.85pt}]
+\path[use as bounding box] (0,-55) rectangle (468,68);
+\draw[black!25] (234,-50)--(234,64);
+\draw[glass] (110,0) circle[radius=34pt];
+\draw[black!45,dashed] (52,33.5)--(110,0);
+\draw[eye,->] (17,17)--(80.56,17);
+\draw[eye,->] (80.56,17)--(54.56,62.03);
+\draw[eye,->] (80.56,17)--(143.62,5.12);
+\draw[eye,->] (143.62,5.12)--(213,-21.95);
+\fill (80.56,17) circle[radius=1.55pt] (143.62,5.12) circle[radius=1.55pt];
+\node at (30,7){相机};
+\node[right] at (58,57){反射};
+\node at (110,-12){玻璃};
+\node at (181,4){透射};
+\node at (188,-31){查询环境};
+\node at (111,-49){(a) 从相机追踪视线};
+\begin{scope}[shift={(355,0)}]
+\draw[glass] (0,0) circle[radius=34pt];
+\draw[black!70,line width=.8pt] (-92,-34)--(95,-34);
+\fill[orange!40] (34,-33.6) ellipse[x radius=10pt,y radius=2pt];
+\draw[sun,->] (-87.96,62.00)--(-33.22,7.25);
+\draw[sun] (-33.22,7.25)--(19.88,-27.58)--(36.13,-34.00);
+\draw[sun,->] (-74.98,62.00)--(-29.64,16.66);
+\draw[sun] (-29.64,16.66)--(21.88,-26.02)--(33.59,-34.00);
+\draw[sun,->] (-62.00,62.00)--(-24.04,24.04);
+\draw[sun] (-24.04,24.04)--(24.04,-24.04)--(34.00,-34.00);
+\draw[sun,->] (-49.02,62.00)--(-16.66,29.64);
+\draw[sun] (-16.66,29.64)--(26.02,-21.88)--(34.28,-34.00);
+\draw[sun,->] (-36.04,62.00)--(-7.25,33.22);
+\draw[sun] (-7.25,33.22)--(27.58,-19.88)--(33.16,-34.00);
+\node at (-97,36){平行主光};
+\node at (52,23){两次折射};
+\draw[black!55] (45,16)--(23,1);
+\node at (72,-20){焦散};
+\draw[black!55] (61,-23)--(42,-31);
+\node at (-70,-26){桌面};
+\node at (0,-49){(b) 从光源追踪落点};
+\end{scope}
+\end{tikzpicture}\par}
+\leg{图 3.1\quad 玻璃球的两类光路。(a) 由相机追踪反射与透射方向。(b) 由主光源追踪光子在桌面的落点。}
+
+\begingroup\linespread{1.15}\selectfont
+\colstart
+\tagp{环境贴图映射}相机射线穿过球体后，出射方向通常与原来的视线方向不同。为确定此时看到的景物，将远处环境存储为经纬度投影的高动态范围（HDR）全景图。设出射单位方向为 $\mathbf d=(d_x,d_y,d_z)$，全景图绕竖直轴的转角为 $\phi$，则纹理坐标为
+\begin{equation}
+u=\operatorname{fract}\left(\frac12+
+\frac{\operatorname{atan2}(d_x,-d_z)+\phi}{2\pi}\right),
+\end{equation}
+\begin{equation}
+v=\frac{\arccos d_y}{\pi}.
+\end{equation}
+其中 $\operatorname{fract}$ 取小数部分，使全景图左右两端相接。根据 $(u,v)$ 在相邻四个纹素间进行双线性插值，得到该方向的环境辐亮度。背景、反射像和透射像均由同一幅全景图提供。
+
+\tagp{色散模型}若各通道采用相同的折射率，红、绿、蓝光沿同一方向传播。为描述不同波长的折射差异，本文选取 C、d、F 三条谱线，分别以 656.3、587.6 和 486.1 nm 近似三个颜色通道。由两项柯西公式和阿贝数的定义，有
+\begin{equation}\label{eq:abbe}
+n(\lambda)=A+B/\lambda^2,\quad
+V_d=\frac{n_d-1}{n_F-n_C}.
+\end{equation}
+给定中间波长处的折射率 $n_d$ 和阿贝数 $V_d$，由红、蓝光的折射率差求出 $B$，再代入 $n_d$ 求得 $A$。固定 $n_d$ 时，$V_d$ 越小，两个通道查询的纹理位置通常相距越远，明暗交界处的彩边也越明显。
+
+\tagp{光线追踪中的处理}对图 3.1(a) 中的光滑球面，程序分别追踪相机直接可见的反射与透射分支。透射光从另一侧离开球体前还会发生一次折射。开启色散时，三个通道共用相机采样点和随机数序列，分别按各自的折射率追踪，最后合成像素颜色。
+\colnext
+\subsection{基于光子映射的焦散计算}
+如图 3.1(b) 所示，玻璃球遮挡了直达光，但平行光经两次折射仍能照亮阴影中的局部区域。本文从光源出发，统计到达桌面的光子通量。
+
+\tagp{光子发射与追踪}设玻璃球半径为 $R$，其在垂直于光束的平面上的投影为圆盘。在圆盘上取 $N=524\,288$ 个样本。第 $j$ 个样本的半径与方位角为
+\[
+r_j=R\sqrt{(j+1/2)/N},\qquad
+\varphi_j=j\pi(3-\sqrt5),
+\]
+其中 $j=0,\ldots,N-1$。各样本代表的面积均为 $\pi R^2/N$。
+
+由入射点和折射方向可直接求得光线在球内经过的弦长 $\ell_j=2R\cos\theta_t$。沿该方向前进 $\ell_j$ 得到出射点，再次折射后与桌面求交。仅记录出射方向指向桌面的光子。
+
+\tagp{光子通量}设入射光束在样本处的辐照度为 $E_{j,c}$，$c$ 表示颜色通道。计入两次界面透射和球内吸收后，光子携带的通量为
+\begin{equation}
+\begin{aligned}
+\Phi_{j,c}={}&E_{j,c}\frac{\pi R^2}{N}\,e^{-\sigma_c\ell_j}\\
+&{}\cdot(1-F_{1,c})(1-F_{2,c}).
+\end{aligned}
+\end{equation}
+其中 $\sigma_c$ 是吸收系数。球内弦线与两端法线所成的锐角相等，故两次透射率相同，程序中将两项合并为 $(1-F_c)^2$。
+
+\tagp{光子图构建与查询}将接收区域划分为 $768\times768$ 个网格。按落点位置将通量以双线性权重分给相邻四格，除以单格面积，再沿两个轴依次平滑，得到辐照度 $E_c$。对于反射率为 $\rho_c$ 的漫反射桌面，焦散贡献为
+\begin{equation}\label{eq:caustic}
+L_c=\rho_c E_c/\pi .
+\end{equation}
+相机射线命中桌面时，按交点坐标查询光子图，将该项加入桌面着色结果。
+\colend
+\endgroup
+\clearpage
+\colstart
+\subsection{采样算法优化}
+上一节的光子图在相机采样前已确定，增加相机射线并不会改变网格中的光子密度。为考察采样策略对亮斑质量的影响，本文采用矩形面光源和微粗糙玻璃球，直接追踪由相机经桌面、玻璃球到达光源的路径。
+
+\tagp{蒙特卡洛估计}设像素 $i$ 的第 $k$ 条路径经采样概率加权后的辐亮度贡献为 $X_{ik}$，用 $n_i$ 条路径估计像素颜色
+\begin{equation}
+\widehat L_i=\frac{1}{n_i}\sum_{k=1}^{n_i}X_{ik}.
+\end{equation}
+在亮斑边缘，微表面法线略有变化就可能使光线错过光源，因而同一像素的样本亮度差别很大。本文分别从样本在采样域中的分布和各像素获得的样本数量两方面进行改进。
+
+\tagp{Halton 序列}设整数 $k$ 的 $b$ 进制数位为 $a_j$，将其从低位到高位依次写在小数点后，得到逆根函数
+\begin{equation}
+k=\sum_j a_j b^j,\quad
+\phi_b(k)=\sum_j a_j b^{-j-1}.
+\end{equation}
+例如，基数为 2 时，前三个采样值依次为 $1/2$、$1/4$、$3/4$。程序以 2、3 为基数生成面光源上的二维样本，以其他质数生成散射方向和微表面采样所需的数值。各像素独立平移序列并取小数部分，以减弱相邻像素间的相关性。
+
+\tagp{亮度方差估计}设平均每像素采样次数为 $S$。自适应方法先对每个像素发射 $m$ 条随机路径，其中 $m=\lfloor S/24\rfloor$，并将其限制在 3 至 16 之间。将每条路径的 RGB 贡献换算为亮度 $Y_{ik}$，计算样本均值 $\bar Y_i$ 和方差
+\begin{equation}
+s_i^2=\frac{1}{m-1}\sum_{k=1}^{m}(Y_{ik}-\bar Y_i)^2.
+\end{equation}
+为减小极亮样本对分配结果的影响，程序按亮度对方差进行归一化，并限制其上界
+\begin{equation}
+v_i=\min\left(3,\frac{s_i^2}{(0.04+\bar Y_i)(1+\bar Y_i)^2}\right).
+\end{equation}
+\colnext
+\tagp{自适应采样分配}少量预采样得到的方差容易受单条路径影响。取像素 $i$ 周围 $5\times5$ 邻域 $\mathcal N_i$ 内的有效像素，按下式计算权重
+\begin{equation}
+w_i=\sqrt{\frac{1}{|\mathcal N_i|}\sum_{j\in\mathcal N_i}v_j+10^{-4}}.
+\end{equation}
+将权重截断至全图平均权重的 3 倍以内，记为 $\tilde w_i$。设全图共有 $P$ 个像素，每个像素先保留 $q=\lfloor(S-m)/3\rfloor$ 次正式采样。其余路径按权重分配，取整前的正式采样次数为
+\begin{equation}
+n_i^*=q+P(S-m-q)\frac{\tilde w_i}{\sum_j\tilde w_j}.
+\end{equation}
+程序对累计分配量取整，以相邻两次取整结果之差确定新增样本数。超过序列长度的部分重新分给采样数偏低的像素。预采样仅用于估计权重，计入总路径数 $PS$。
+
+以 $S=64$ 为例，每个像素先用 3 条路径估计方差，再保留 20 条正式路径。剩余的 $41P$ 条路径在全图范围内分配，亮斑附近因方差较大，通常能获得更多样本。
+
+\subsection{渲染流程}
+本文将以上方法集成到 NRenderer 的 \fn{A1\_PathTracing} 组件中。交互渲染和批量实验共用以下流程。
+\begin{enumerate}
+\setlength{\itemsep}{3pt}\setlength{\parsep}{0pt}
+\item \textbf{场景初始化。}读取相机、光源和材质参数，加载环境贴图，建立 KD 树以加速最近交点查询。
+\item \textbf{光照预计算。}在光滑球面的焦散实验中建立桌面光子图。微粗糙球面的采样实验直接追踪面光源路径。
+\item \textbf{采样分配。}固定采样时各像素使用相同的路径数。启用自适应采样时，先估计亮度方差，再分配正式样本。
+\item \textbf{并行追踪。}各线程逐行领取任务，从像素内发出相机射线。命中物体时按材质计算光照和后续方向，射线离开场景时查询环境贴图。
+\item \textbf{图像输出。}对每个像素的正式样本求平均，完成颜色映射和编码，将结果送至显示窗口或保存为图像。
+\end{enumerate}
+\colend
+\clearpage
+
+\section{实验结果与分析}
+\subsection{实验说明}
+\colstart
+\tagp{场景与参数}实验以玻璃球为主要对象，最大追踪深度为 10，关闭降噪。光学实验采用光滑球面，以山脊、林间小路和灰度条纹作为参照，观察景物在球内的位置及颜色变化。焦散实验在球体下方放置漫反射桌面，用平行光照射球体。
+
+\tagp{对比方式}每组对照固定相机、球体位置及半径。光学实验分别改变材质、折射率或阿贝数。采样实验改用微粗糙球面与矩形面光源，比较三种方法在相同路径总数下的成像质量。
+\colnext
+\tagp{评价指标}以每像素平均采样次数（SPP）表示采样预算。采用独立随机采样生成的 4096 SPP 图像 $I^*$ 作为参考，计算渲染图 $I$ 的均方根误差（RMSE）
+\begin{equation}
+ e=\sqrt{\frac{1}{3WH}\sum_{x,y,c}(I_{xyc}-I^*_{xyc})^2}.
+\end{equation}
+其中 $W,H$ 为图像宽高，$c$ 遍历 8 位 RGB 三通道。误差越小，渲染图越接近参考图。为比较计算效率，另记录各方法达到给定误差要求时的渲染时间。
+\colend
+\subsection{玻璃球光学模型渲染结果}
+\duo{mirror}{(a) 理想镜面}{fresnel}{(b) 玻璃，关闭焦散}
+\vspace{3pt}
+\duo{caustic}{(c) 玻璃，开启焦散}{final_autumn_crossing}{(d) 林地环境下的综合效果}
+\leg{图 4.1\quad 不同材质和光照条件下的渲染结果。分辨率为 $1280\times768$，每像素采样 48 次。}
+\colstart
+\tagp{镜面反射与折射}图 4.1(a)、(b) 采用相同的雪山环境，均关闭焦散与色散。镜面球下半部映出桌面。换成折射率为 1.51 的玻璃球后，同一位置出现倒立的山峰。光线经过两次折射，出射方向指向球后的山景，球面仍保留天空的反光。
+\colnext
+\tagp{菲涅尔效应}图 4.1(b) 中，靠近球心的山景清晰可辨，靠近轮廓时反光更明显。由式 \eqref{eq:fresnel} 计算，垂直入射时的反射率约为 $4.13\%$，入射角达到 $80^\circ$ 时约为 $39\%$。沿球面从中心向外观察，入射角的变化使反射像逐渐增强。
+\colend
+\clearpage
+\begingroup\linespread{1.11}\selectfont
+\tagp{折射率对成像的影响}为分辨折射产生的形变，移去桌面，关闭吸收、景深、颗粒和色散。固定林地环境，以画面下方延伸至中央的小路为参照，仅改变玻璃球的折射率。
+\par\smallskip
+\begingroup\centering\begin{minipage}{.76\linewidth}
+\duo{index_100}{(a) $n=1.00$}{index_133}{(b) $n=1.33$}
+\vspace{3pt}
+\duo{index_151}{(c) $n=1.51$}{index_242}{(d) $n=2.42$}
+\end{minipage}\par\endgroup
+\leg{图 4.2\quad 林地环境下不同折射率的成像结果。图 4.2 和图 4.3 均为 $800\times480$，每像素采样 24 次。}
+\colstart
+当 $n=1.00$ 时，球体与空气折射率相同，光线沿原方向穿过界面，反射率为零，因此图 4.2(a) 中看不到球体轮廓。增至 1.33 后，球外下方的小路在球内出现在上方。
+\colnext
+图 4.2(b) 至 (d) 中，路面的像逐渐变形，树冠反光也随之增强。由菲涅尔方程得到的正入射反射率依次为 $2.0\%$、$4.1\%$ 和 $17.2\%$，这解释了高折射率下透射像细节变得难以辨认的原因。
+\colend
+\medskip
+\tagp{阿贝数对色散的影响}林地本身的颜色会干扰彩边判断。为此，采用红、绿、蓝通道取值相同的灰度条纹，固定 $n_d=1.51$，比较中央白带右缘的通道偏移。
+\par\smallskip
+\newcommand{\edgecrop}[2]{\begin{minipage}[t]{.156\linewidth}\centering
+\includegraphics[viewport=430 210 484 278,clip,width=\linewidth]{bands_#1.png}\par{\small #2}\end{minipage}}
+\noindent\begin{minipage}[t]{.346\linewidth}\centering
+\includegraphics[viewport=200 40 600 440,clip,width=.565\linewidth]{bands_15.png}\par{\small 条纹在球内的倒像}
+\end{minipage}\hfill
+\edgecrop{0}{关闭色散}\hfill\edgecrop{60}{$V_d=60$}\hfill\edgecrop{30}{$V_d=30$}\hfill\edgecrop{15}{$V_d=15$}
+\leg{图 4.3\quad 左图为 $V_d=15$ 时的成像结果，右侧为中央白带右缘在不同色散条件下的等比例放大图。}
+\colstart
+对原图第 227 至 240 行按列取平均，通过线性插值确定红、蓝通道强度降至 120 的横坐标。关闭色散时两者重合。$V_d$ 取 60、30、15 时，间距依次为 0.67、1.22、2.62 像素。
+\colnext
+图 4.3 中的黄边随阿贝数减小而变宽。由式 \eqref{eq:abbe} 可知，$V_d$ 从 60 降至 15 时，红蓝折射率差增至原来的 4 倍。相应的边缘间距增至约 3.9 倍，变化趋势一致。
+\colend
+\subsection{焦散渲染结果}
+\colstart
+\tagp{光斑的形成}图 4.1(b)、(c) 仅改变焦散开关。两图中球面高光位置相同，图 (c) 的阴影内却多出一块椭圆形亮斑。球面高光来自界面反射，而穿过球体的平行光在桌面局部汇聚，使单位面积接收的通量增加，按式 \eqref{eq:caustic} 形成亮斑。
+\colnext
+\tagp{局部像素变化}以原图左上角为原点，从 $(626,521)$ 截取 $274\times119$ 像素。开启焦散后，该区域的 8 位 RGB 通道均值由 34.89 升至 118.87。保留雪山背景，再单独开启色散，通道平均绝对差仅为 0.96。该区域的像素变化主要来自光线汇聚，彩边在图 4.3 的条纹处更易辨认。
+\colend
+\endgroup
+\clearpage
+\subsection{采样算法优化结果}
+\begingroup
+\linespread{1.09}\selectfont
+\colstart
+\tagp{实验条件}光滑球面的光子图在相机采样前已确定。为使采样直接影响亮斑估计，本组采用粗糙度为 0.15、折射率为 1.51 的玻璃球，追踪经桌面和球体到达矩形面光源的路径。
+\colnext
+分辨率为 $480\times288$，使用 16 个线程。每档以种子 1 至 5 各渲染一次，轮换三种方法的运行顺序。SPP 包含预采样。计时包含预采样和采样分布写入，不含场景加载及成图保存。
+\colend
+\par\smallskip\noindent\hfill
+\begin{minipage}[c]{.35\linewidth}\centering
+\includegraphics[width=\linewidth]{reference.png}\par{\small (a) 4096 SPP 参考图}
+\end{minipage}\hspace{4mm}
+\begin{minipage}[c]{.404\linewidth}\centering
+\includegraphics[width=\linewidth]{heat_64.png}\par{\small (b) 自适应采样分布（64 SPP）}
+\end{minipage}\hfill\null\par
+\leg{图 4.4\quad 微粗糙玻璃球的参考图与采样分布。右图取种子 0，红色表示高采样区。}
+{\centering\includegraphics[width=.92\linewidth]{convergence.pdf}\par}
+\leg{图 4.5\quad 三种方法的全图误差收敛曲线。左图为双对数坐标，右图放大阴影区，水平虚线表示 RMSE 为 4.20。}
+{\centering\small\renewcommand{\arraystretch}{1.04}\setlength{\tabcolsep}{7pt}
+\begin{tabular}{@{}crrrrrr@{}}
+\toprule
+&\multicolumn{2}{c}{随机采样}&\multicolumn{2}{c}{Halton}&\multicolumn{2}{c}{自适应 Halton}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(l){6-7}
+SPP & RMSE & 时间 & RMSE & 时间 & RMSE & 时间\\
+\midrule
+16 & $9.500\pm0.028$ & 0.245 & $\mathbf{8.009}\pm0.033$ & 0.248 & $8.166\pm0.031$ & 0.291\\
+48 & $5.795\pm0.013$ & 0.669 & $4.654\pm0.013$ & 0.703 & $\mathbf{4.520}\pm0.028$ & 0.747\\
+56 & $5.398\pm0.013$ & 0.753 & $4.301\pm0.010$ & 0.780 & $\mathbf{4.154}\pm0.025$ & 0.815\\
+64 & $5.058\pm0.010$ & 0.875 & $4.048\pm0.013$ & 0.884 & $\mathbf{3.860}\pm0.023$ & 0.960\\
+80 & $4.569\pm0.013$ & 1.082 & $3.672\pm0.013$ & 1.086 & $\mathbf{3.445}\pm0.018$ & 1.145\\
+96 & $4.199\pm0.014$ & 1.266 & $3.319\pm0.006$ & 1.288 & $\mathbf{3.150}\pm0.013$ & 1.345\\
+256 & $2.674\pm0.011$ & 3.248 & $2.043\pm0.008$ & 3.266 & $\mathbf{1.910}\pm0.007$ & 3.361\\
+512 & $1.973\pm0.006$ & 6.513 & $1.520\pm0.004$ & 6.571 & $\mathbf{1.427}\pm0.004$ & 6.689\\
+\bottomrule
+\end{tabular}\par}
+\leg{表 1\quad 全图 RMSE 的均值 $\pm$ 样本标准差及耗时中位数（秒）。粗体标出每档最低的平均误差。}
+\colstart
+\tagp{低采样次数下的表现}16 SPP 时，普通 Halton 的平均误差为 8.009，低于自适应方法的 8.166。此时预采样占去 3 次，仅余 13 次用于成像，重新分配样本带来的收益尚不足以抵消这部分开销。
+
+\tagp{采样分布}图 4.4(b) 中的高采样区与亮斑重合。亮斑边缘的路径有时命中光源，有时错过，亮度方差较大。64 SPP 下，该区域五轮平均分得 94 SPP。与普通 Halton 相比，局部 RMSE 由 9.93 降至 8.79，降幅为 $11.5\%$，高于全图的 $4.6\%$。
+\colnext
+\tagp{收敛与耗时}图 4.5 中三条曲线均随采样次数增加而下降。48 至 512 SPP 的七个档位中，自适应方法的平均误差均最低。但在 64 SPP 下，估计方差和分配样本使耗时由 0.884 秒增至 0.960 秒。
+
+\tagp{相同误差要求下的效率}以平均 RMSE 不超过 4.20 为目标，随机、Halton、自适应 Halton 首次达标的档位分别为 96、64、56 SPP。自适应方法耗时 0.815 秒，较前两者分别节省 $35.6\%$ 和 $7.8\%$。可见，其时间优势来自达到目标误差所需的样本更少。
+\colend
+\endgroup
+\clearpage
+\subsection{综合渲染效果展示}
+\noindent\hfill\begin{minipage}{.91\linewidth}
+\duo{lago_disola}{(a) 雪山湖畔\quad Lago d'Isola}{autumn_crossing}{(b) 秋日林地\quad Autumn Crossing}
+\vspace{3pt}
+\duo{winter_lake_01}{(c) 冬湖\quad Winter Lake}{noordhoek_sunset}{(d) 海边日落\quad Noordhoek Sunset}
+\end{minipage}\hfill\null\par
+\leg{图 4.6\quad 不同环境下的玻璃球。分辨率为 $800\times480$，每像素采样 64 次。环境参数见附录 B。}
+\tagp{环境与球内成像}固定相机、球体位置与折射率（1.51），切换四幅全景图。图 4.6(a)、(c) 中，远岸将天空与地面分开，球内外景物的上下位置发生互换。图 (b) 中，靠近球心的树干接近竖直，向两侧逐渐弯曲。图 (d) 中，海平线在球内呈弧形，日落的暖色同时出现在背景和球面反光中。
+
+\tagp{多种效果的组合}图 4.1(d) 将林地环境与桌面焦散结合，并开启色散（$V_d=20$）。与图 4.1(c) 相比，球内的雪山换成了林间小路。由于平行主光的方向和球体位置保持不变，亮斑仍位于球体右下方。
+\section{玻璃球实验小结}
+\colstart
+本文基于 NRenderer 光线追踪框架，以玻璃球为研究对象，围绕透明介质的成像、焦散的形成和采样效率开展了实验。通过对同一幅环境贴图分别沿反射和折射方向采样，结合菲涅尔方程确定两者的能量比例，渲染出了球内的倒像和球面边缘的反光。在此基础上，引入三波段色散模型。灰度条纹实验中，阿贝数由 60 降至 15 时，红、蓝通道的边缘间距由 0.67 增至 2.62 像素。
+
+从相机出发追踪折射光线，可以确定透过玻璃球看到的景物。要计算桌面上的焦散，还需确定穿过球体的光在桌面上如何分布。为此，本文从主光源方向发射光子，将经过两次折射后到达桌面的通量累积到二维网格中。开启焦散后，球面高光的位置保持不变，桌面阴影中出现了椭圆形亮斑。
+\colnext
+在微粗糙玻璃球的渲染中，亮斑边缘的采样结果波动较大。根据亮度方差为这些区域分配更多样本后，64 SPP 下亮斑区域的均方根误差较普通 Halton 降低了 $11.5\%$。以全图平均误差不超过 4.20 为目标，按首次达标的采样档位比较，自适应方法较随机采样节省了 $35.6\%$ 的时间。但在 16 SPP 下，预采样占用了近五分之一的预算，普通 Halton 的误差更低。
+
+后续可从三个方面改进。首先，增加可见光范围内的波长采样，考察三波段近似对彩边颜色和宽度的影响。其次，引入渐进式光子映射，随光子数量增加逐步缩小估计半径，以保留焦散边缘的细节。最后，根据局部方差估计的稳定程度动态调整预采样次数，减少低采样条件下的额外开销。
+\colend
+\clearpage

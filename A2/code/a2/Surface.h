@@ -1,5 +1,5 @@
 #pragma once
-#include "Scene.h"
+#include "Water.h"
 #include <cstdint>
 
 namespace a2 {
@@ -24,28 +24,13 @@ struct Surface {
                 float dz=std::sqrt(t);
                 if(ball) solid[a]=depth+dz;
                 else {
-                    thick[a]+=dz/r;
+                    float w=t/(r*r);
+                    w=w*w*w;
+                    thick[a]+=w;
+                    tmp[a]+=w*v;
                     if(depth+dz>z[a]) {z[a]=depth+dz;speed[a]=v;}
                 }
             }
-    }
-    // Ignore the background and large depth jumps when averaging sphere caps.
-    void blur(int stride,int radius,float limit) {
-        for(int i=0;i<n*n;++i) {
-            tmp[i]=z[i];
-            if(z[i]<-1e4f) continue;
-            float sum=0, norm=0;
-            for(int j=-radius;j<=radius;++j) {
-                int a=i+j*stride;
-                if(a<0 || a>=n*n) continue;
-                float delta=(z[i]-z[a])/limit;
-                if(std::abs(delta)>1) continue;
-                float w=(1-delta*delta)*(radius+1-std::abs(j));
-                sum+=w*z[a]; norm+=w;
-            }
-            tmp[i]=sum/norm;
-        }
-        z.swap(tmp);
     }
     C normal(const std::vector<float>& field,int i,float limit) const {
         auto diff=[&](int step) {
@@ -58,7 +43,14 @@ struct Surface {
 
     template<int D>
     void draw(const Scene<D>& scene,bool points=false,float angle=.56f) {
+        if constexpr(D==3) {
+            if(!points) {
+                Water(scene).render(n,angle,rgb);
+                return;
+            }
+        }
         const auto& fluid=scene.solver.fluid;
+        std::fill(tmp.begin(),tmp.end(),0.f);
         std::fill(z.begin(),z.end(),-1e6f);
         std::fill(solid.begin(),solid.end(),-1e6f);
         std::fill(thick.begin(),thick.end(),0.f);
@@ -78,16 +70,12 @@ struct Surface {
         const float d=scene.d*scale;
         for(auto& p:scene.ps.particles) {
             C a=project(p.position);
-            disc(a.x,a.y,a.z,d*(points?.44f:.92f),glm::length(p.velocity));
+            disc(a.x,a.y,a.z,d*(points?.44f:1.55f),glm::length(p.velocity));
         }
         if(fluid.moving) {
             C c=project(fluid.center());
             disc(c.x,c.y,c.z,fluid.radius*scale,0,true);
         }
-        if(!points && D==3)
-            for(int j=0;j<2;++j) {
-                blur(1,int(d),3*d); blur(n,int(d),3*d);
-            }
         C light=glm::normalize(C(-.48f,-.84f,.62f));
         C halfDir=glm::normalize(light+C(0,0,1));
         for(int y=0;y<n;++y) for(int x=0;x<n;++x) {
@@ -110,22 +98,12 @@ struct Surface {
                       C(115)*std::pow(glm::max(0.f,glm::dot(N,halfDir)),42.f));
                 continue;
             }
-            if(points || D==2) {
-                C c=glm::mix(C(8,59,139),C(0,208,209),glm::clamp(speed[i]/3,0.f,1.f));
-                c=glm::mix(c,C(255,223,116),glm::clamp((speed[i]-3)/2,0.f,1.f));
-                if(!points) c=glm::mix(C(128,224,240),c,std::min(1.f,thick[i]*.8f));
-                put(i,c);
-                continue;
-            }
-            C N=normal(z,i,2*d);
-            float fresnel=.045f+.955f*std::pow(1-N.z,4.f);
-            float spec=std::pow(glm::max(0.f,glm::dot(N,halfDir)),48.f);
-            float diffuse=.5f+.5f*glm::dot(N,light);
-            C trans=glm::exp(-C(.42f,.078f,.045f)*thick[i]);
-            C behind=solid[i]>-1e4f?C(251,131,53):bg;
-            C water=glm::mix(C(0,86,139),behind,trans)*(.46f+.64f*diffuse);
-            C sky=glm::mix(C(54,108,161),C(242,252,255),.5f-.5f*N.y);
-            put(i,glm::mix(water,sky,fresnel)+C(168)*spec);
+            // Normalized compact interpolation for continuous velocity contours.
+            float velocity=points?speed[i]:tmp[i]/std::max(thick[i],1e-8f);
+            C c=glm::mix(C(13,46,92),C(0,175,180),glm::clamp(velocity/3,0.f,1.f));
+            c=glm::mix(c,C(255,205,88),glm::clamp((velocity-3)/2,0.f,1.f));
+            float coverage=points?1.f:glm::smoothstep(.33f,.55f,thick[i]);
+            put(i,glm::mix(bg,c,coverage));
         }
     }
 };

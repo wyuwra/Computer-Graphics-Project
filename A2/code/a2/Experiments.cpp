@@ -52,6 +52,10 @@ template<int D> void experiment(bool moving, int passes, bool save, int steps) {
                     <<height<<','<<front<<','<<speed<<','<<f.contacts<<'\n';
         if(save && passes==5 && (i==0 || i==128 || i==224 || i==320 || i==448 || i==640 || i==960)) {
             Surface image(760);
+            if(i==320) {
+                image.draw(s,true);
+                check(stbi_write_png((name+"_points.png").c_str(),image.n,image.n,3,image.rgb.data(),0)!=0,"PNG");
+            }
             image.draw(s);
             check(stbi_write_png((name+"_"+std::to_string(i)+".png").c_str(),image.n,image.n,3,image.rgb.data(),0)!=0,"PNG");
         }
@@ -74,6 +78,31 @@ template<int D> void freeFall() {
     for(int i=0;i<20;++i) s.solver.solve();
     check(std::abs(p[0].position[D-1]-(.5f-9.8f*s.dt*s.dt*210))<2e-5f,"free fall");
 }
+// Paired views of the same simulation times, for the report demonstration.
+int exportFrames() {
+    Scene<2> plane(true);
+    Scene<3> tank(true);
+    constexpr int width=464;
+    Surface frame(width);
+    std::vector<uint8_t> pair(6*width*width);
+    for(int k=0;k<=120;++k) {
+        if(k) for(int step=0;step<8;++step) {
+            plane.solver.solve();
+            tank.solver.solve();
+        }
+        auto panel=[&](auto& s,int offset) {
+            frame.draw(s);
+            for(int y=0;y<width;++y)
+                std::copy_n(frame.rgb.data()+3*width*y,3*width,pair.data()+6*width*y+offset);
+        };
+        panel(plane,0);
+        panel(tank,3*width);
+        if(!stbi_write_png(("water_"+std::to_string(k)+".png").c_str(),2*width,width,3,pair.data(),0))
+            return 1;
+    }
+    return 0;
+}
+
 int experiments(bool save) try {
     freeFall<2>(); freeFall<3>();
     int steps=save?960:256;

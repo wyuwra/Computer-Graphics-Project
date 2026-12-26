@@ -1,0 +1,219 @@
+% !TeX program = xelatex
+% Compile twice to update the contents, references and page count.
+\documentclass[UTF8,fontset=none,zihao=5]{ctexart}
+\usepackage[a4paper,left=21mm,right=21mm,top=24mm,bottom=23mm,headheight=15pt,headsep=8mm,footskip=12mm]{geometry}
+\usepackage{fontspec,graphicx,amsmath,booktabs,array,fancyhdr}
+\usepackage{tikz}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage[hidelinks]{hyperref}
+\setmainfont{Times New Roman}
+\setCJKmainfont[BoldFont=SimHei]{SimSun}
+\setCJKsansfont{SimHei}
+\setCJKmonofont{SimSun}
+\hypersetup{pdftitle={计算机图形学大作业报告 — 透明介质的光线追踪与粒子流体模拟},pdfauthor={王雅枫、李子谦}}
+\graphicspath{{figures/}}
+\pagestyle{fancy}\fancyhf{}
+\newcommand{\running}[1]{\fancyhead[L]{\small #1}}
+\running{玻璃球的光线追踪与采样优化}
+\fancyhead[R]{\small 计算机图形学大作业报告}
+\fancyfoot[C]{\small \thepage\ of \pageref{lastpage}}
+\renewcommand{\headrulewidth}{.5pt}
+\setlength{\parindent}{2em}
+\setlength{\parskip}{1.5pt}
+\linespread{1.23}
+\setlength{\columnsep}{4mm}
+\setlength{\abovedisplayskip}{5pt}
+\setlength{\belowdisplayskip}{5pt}
+\setlength{\emergencystretch}{1.8em}
+\ctexset{section={format=\raggedright\bfseries\zihao{-3},beforeskip=11pt,afterskip=6pt,aftername=\quad},
+subsection={format=\raggedright\bfseries\zihao{4},beforeskip=9pt,afterskip=5pt,aftername=\quad}}
+\setcounter{tocdepth}{2}
+\newcommand{\tagp}[1]{\par\noindent\textbf{#1}\quad}
+\newcommand{\fn}[1]{{\small\texttt{#1}}}
+\newcommand{\colstart}{\par\noindent\begin{minipage}[t]{.487\linewidth}\vspace{0pt}\setlength{\parindent}{2em}\setlength{\parskip}{1.5pt}}
+\newcommand{\colnext}{\end{minipage}\hfill\begin{minipage}[t]{.487\linewidth}\vspace{0pt}\setlength{\parindent}{2em}\setlength{\parskip}{1.5pt}}
+\newcommand{\colend}{\end{minipage}\par}
+\newcommand{\leg}[1]{\par{\centering\small #1\par}\vspace{3pt}}
+\newcommand{\photo}[2]{\begin{minipage}[t]{.493\linewidth}\centering\includegraphics[width=\linewidth]{#1.png}\par{\small #2}\end{minipage}}
+\newcommand{\duo}[4]{\par\noindent\photo{#1}{#2}\hfill\photo{#3}{#4}\par}
+\newcommand{\four}[4]{\par\noindent\includegraphics[width=.244\linewidth]{#1.png}\hfill\includegraphics[width=.244\linewidth]{#2.png}\hfill\includegraphics[width=.244\linewidth]{#3.png}\hfill\includegraphics[width=.244\linewidth]{#4.png}\par}
+\newcommand{\Student}{王雅枫}
+\newcommand{\NumberID}{2412832}
+\begin{document}
+\hypersetup{pageanchor=false}
+\begin{titlepage}
+\AddToHookNext{shipout/foreground}{%
+  \begingroup
+  \setlength{\unitlength}{1bp}%
+  \CJKfontspec{KaiTi}\fontspec{Latin Modern Roman}%
+  \put(297.64,-210){\makebox[0pt]{\includegraphics[width=134mm]{nankai.png}}}%
+  \fontsize{22bp}{36bp}\selectfont
+  \put(297.64,-318){\makebox[0pt]{计算机学院}}%
+  \put(297.64,-354.5){\makebox[0pt]{计算机图形学大作业报告}}%
+  \fontsize{24bp}{40bp}\selectfont
+  \put(297.64,-445){\makebox[0pt]{透明介质的光线追踪与粒子流体模拟}}%
+  \fontsize{18bp}{33bp}\selectfont
+  \put(297.64,-562){\makebox[0pt]{姓名：\Student\enspace\&\enspace 李子谦}}%
+  \put(297.64,-594.5){\makebox[0pt]{学号：\NumberID\enspace\&\enspace 2412819}}%
+  \put(297.64,-627){\makebox[0pt]{专业：计算机科学与技术}}%
+  \fontsize{14bp}{22bp}\selectfont
+  \put(297.64,-759){\makebox[0pt]{2026 年 12 月 26 日}}%
+  \endgroup}
+\null
+\end{titlepage}
+\hypersetup{pageanchor=true}
+\pagenumbering{arabic}
+\thispagestyle{empty}
+{\centering\zihao{4}摘要\par}
+\vspace{3mm}
+\begingroup
+\setlength{\parindent}{2em}
+\setlength{\parskip}{0pt}
+透过玻璃球观察山景时，远处的山脊会在球内倒置。透过溃坝后翻卷的水面观察水槽底部时，原本笔直的砖缝也会弯曲。两者的折射方向均取决于界面法线。玻璃球的法线可由球心和交点直接算出，水面的法线则要从每一时刻的粒子位置重建。
+
+第一部分研究玻璃球的成像、聚光与采样。基于 NRenderer 框架，用高动态范围环境贴图提供入射光，采用菲涅尔方程和三波段色散模型计算反射、折射与彩边，并以光子映射估计桌面焦散。阿贝数由 60 降至 15 时，红、蓝通道的边缘间距由 0.67 增至 2.62 像素。对于微粗糙玻璃球，每像素平均采样 64 次时，自适应 Halton 相较于普通 Halton 将亮斑区域和全图的均方根误差分别降低了 $11.5\%$ 和 $4.6\%$。
+
+第二部分在课程流体框架中模拟二维和三维水柱溃坝。用位置约束控制局部压缩，再从粒子邻域重建隐式曲面，追踪光线进入和离开水体的位置。无障碍物时，每步投影由三次增加到五次，二维和三维的平均正密度偏差分别降低约 $42\%$ 和 $45\%$。加入运动圆盘后，二维水流在圆盘上下分开。三维水流还可以绕过球体两侧，水下砖缝的形变随表面起伏而改变。
+
+\par\medskip\noindent\textbf{关键词：}光线追踪，采样优化，位置约束，流体模拟，隐式曲面\par
+\medskip
+\par\noindent\begin{minipage}[c]{.49\linewidth}\centering
+\includegraphics[width=\linewidth]{final_autumn_crossing.png}\par{\small （a）玻璃球的环境成像}
+\end{minipage}\hfill\begin{minipage}[c]{.49\linewidth}\centering
+\includegraphics[width=\linewidth,trim=0 38bp 0 60bp,clip]{3dam5_320.png}\par{\small （b）水柱撞壁时的自由表面}
+\end{minipage}
+\par\bigskip
+\noindent\textbf{分工}\quad 王雅枫（2412832）负责 A1 光线追踪，李子谦（2412819）负责 A2 流体模拟。两部分均在课程提供的框架上完成，人工智能辅助过程见附录 A 和附录 C。\par
+\noindent\textbf{项目代码}\quad\href{https://github.com/wyuwra/Computer-Graphics-Project}{\texttt{github.com/wyuwra/Computer-Graphics-Project}}\par
+\endgroup
+\clearpage
+\running{计算机图形学}
+{\setlength{\parskip}{0pt}\linespread{1.08}\selectfont\renewcommand{\contentsname}{目录}\tableofcontents}
+\clearpage
+
+\running{玻璃球的光线追踪与采样优化}
+\phantomsection\addcontentsline{toc}{section}{A1　玻璃球的光线追踪与采样优化}
+\input{a1}
+\running{二维与三维粒子流体模拟}
+\phantomsection\addcontentsline{toc}{section}{A2　二维与三维粒子流体模拟}
+\input{a2}
+\clearpage
+\running{总结与参考文献}
+\section{总结}
+\colstart
+玻璃球和水体的折射实验都需要知道光从哪里进入介质、在哪里离开。对球面，这两个交点由光线与球的解析交点给出。折射率改变时，球内倒像的大小随之变化。折射率还随波长变化时，原本重合的条纹边界会分开。
+
+对水面，这两个交点随时间变化。图 7.1 的初版渲染只知道光线首先遇到的水面。重建三维标量场后，可以在水中换方向查找出射点，并判断光线先碰到球、槽底还是另一处水面。对新旧方法的比较固定了粒子轨迹，因此可以单独观察这一步对成像的影响。
+
+\colnext
+\tagp{计算预算}两部分实验都需要决定把计算量花在哪里。玻璃球采样实验中，每像素只有 16 个样本时，预采样开销使自适应方法失去优势。流体实验中，从三轮增加到五轮投影，二维平均压缩量下降约四成，而前缘首次到达右壁附近的时间均为第 199 步。增加迭代对局部压缩的影响比对这一到达时间的影响更明显。
+
+\tagp{尚未解决的问题}水面上的焦散只跟踪第一次折射。若将图 3.1 的两界面光路用于图 8.3 的悬空水舌，需继续求出水面的出射点，处理全反射和固体遮挡，再将真正到达底面的光线计入亮度估计。
+\colend
+\bigskip
+\renewcommand{\refname}{参考文献}
+\phantomsection\addcontentsline{toc}{section}{参考文献}
+\begin{thebibliography}{9}\small\linespread{1.12}\selectfont\setlength{\itemsep}{1pt}
+\bibitem{debevec} Paul Debevec.
+\href{https://www.pauldebevec.com/Research/IBL/}{Rendering Synthetic Objects into Real Scenes: Bridging Traditional and Image-Based Graphics with Global Illumination and High Dynamic Range Photography}.
+In \textit{Proceedings of SIGGRAPH 98}, 189--198, 1998.
+\bibitem{dielectric} Matt Pharr, Wenzel Jakob, and Greg Humphreys.
+\href{https://pbr-book.org/4ed/Reflection_Models/Dielectric_BSDF}{Dielectric BSDF}.
+In \textit{Physically Based Rendering: From Theory to Implementation}, 4th ed., Section 9.5. MIT Press, 2023.
+\bibitem{heitz} Eric Heitz.
+\href{https://jcgt.org/published/0007/04/01/}{Sampling the GGX Distribution of Visible Normals}.
+\textit{Journal of Computer Graphics Techniques}, 7(4), 1--13, 2018.
+\bibitem{jensen} Henrik Wann Jensen.
+\href{https://graphics.stanford.edu/~henrik/papers/ewr7/ewr7.html}{Global Illumination Using Photon Maps}.
+In \textit{Rendering Techniques '96}, 21--30. Springer, 1996.
+\bibitem{halton} Matt Pharr, Wenzel Jakob, and Greg Humphreys.
+\href{https://pbr-book.org/4ed/Sampling_and_Reconstruction/Halton_Sampler}{Halton Sampler}.
+In \textit{Physically Based Rendering: From Theory to Implementation}, 4th ed., Section 8.6. MIT Press, 2023.
+\bibitem{pbf} Miles Macklin and Matthias M\"uller.
+\href{https://blog.mmacklin.com/position-based-fluids/}{Position Based Fluids}.
+\textit{ACM Transactions on Graphics}, 32(4), 2013.
+\bibitem{zhu} Yongning Zhu and Robert Bridson.
+\href{https://www.cs.ubc.ca/~rbridson/docs/zhu-siggraph05-sandfluid.pdf}{Animating Sand as a Fluid}.
+\textit{ACM Transactions on Graphics}, 24(3), 2005.
+\bibitem{filter} Nghia Truong and Cem Yuksel.
+\href{https://ttnghia.github.io/posts/narrow-range-filter/}{A Narrow-Range Filter for Screen-Space Fluid Rendering}. 2018.
+\end{thebibliography}
+\clearpage
+
+\running{参考文献与附录}
+\section*{附录 A\quad A1 的 AI 使用说明}
+\addcontentsline{toc}{section}{A　A1 的 AI 使用说明}
+\subsection*{A.1\quad 初版代码与工作分工}
+\noindent\textbf{A1 部分的初版代码和主要实现思路由我（王雅枫）提供。}我在前期课程实验的基础上，选择光线追踪算法改进作为研究方向，先在 NRenderer 框架中修改了面光源与软阴影相关代码，再请 OpenAI Codex 检查已有实现，协助定位问题并修正代码。
+
+初期的静物场景中，器物相互遮挡，窗格投影也分散了对主体的注意力。我先调整器物布局，随后比较了青瓷静物、水池和玻璃制品等场景，最终选定玻璃球。这样，在同一机位下就能分别观察球面反光、球内倒像和桌面亮斑。我据此确定了光学成像、焦散计算和采样优化三项实验。
+
+开发过程中，我根据各版渲染结果判断哪些差异值得展示，提出调整场景、分步对照和补充性能分析的要求。Codex 在初版代码的基础上参与算法设计和实现，将渲染功能接入课程框架，并运行实验、核对数据。
+
+报告初稿由 Codex 根据代码与实验记录起草。我逐章审阅初稿，筛选图片，调整章节顺序，提出需要补充的原理解释和数据分析。Codex 按照我的修改意见修订正文、绘制图表并完成排版。
+
+\subsection*{A.2\quad AI 辅助使用情况}
+\leg{表 A.1\quad A1 开发与实验中的工作分工}
+{\centering\small\renewcommand{\arraystretch}{1.24}\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}p{.13\linewidth}p{.36\linewidth}p{.46\linewidth}@{}}
+\toprule
+使用环节 & 本人主要工作 & Codex 辅助内容\\
+\midrule
+初版开发 & 修改面光源和软阴影相关代码，提供初版程序，比较不同物体的投影。 & 检查初版实现，排查渲染问题，配置瓷器、格栅和台阶等场景。\\[5pt]
+框架接入 & 参与修改 \fn{studySettings()} 与 \fn{render()}，提出在框架内切换场景。 & 在 \fn{SceneView.cpp} 和 \fn{StudyAdapter.cpp} 中接入场景参数和渲染结果显示功能。\\[4pt]
+光学成像 & 对 \fn{path()} 的反射、折射分支作局部修改，选用玻璃球对比两种效果。 & 在 \fn{CeladonPathTracing.cpp} 中补充介质界面追踪逻辑，用 \fn{trace()} 分波段追踪并合成颜色。\\[4pt]
+焦散对照 & 参与修改 \fn{build()} 和 \fn{deposit()}，对比开关焦散前后的桌面亮斑。 & 在 \fn{CausticMap.hpp} 中实现光子落点计算和网格通量分配，由 \fn{floorRadiance()} 查询焦散贡献。\\[4pt]
+采样优化 & 局部修改 Halton 采样和亮度方差估计代码，提出沿用玻璃球作对照。 & 在 \fn{CeladonPathTracing.cpp} 的 \fn{render()} 中实现采样序列生成、方差估计和路径分配。\\[4pt]
+实验分析 & 参与修改 \fn{sampling()} 和 \fn{summary()}，提出结合收敛曲线和耗时表分析效率。 & 编写并运行 \fn{glass\_validation.py}，汇总各组误差和耗时，用 \fn{convergence.py} 绘制误差曲线。\\[4pt]
+报告修订 & 审阅初稿，筛选对照图，提出补充光路图并调整章节顺序。 & 根据代码与运行记录起草报告，按审阅意见修订正文，用 TikZ 绘制图 3.1 并完成 \LaTeX{} 排版。\\
+\bottomrule
+\end{tabular}\par}
+\clearpage
+\running{附录}
+\subsection*{A.3\quad 使用过程举例}
+\noindent 以下三个例子按实际交流过程整理。引号内为我在开发和审阅报告时提出的问题或修改意见。
+
+\par\medskip
+\tagp{例一\quad 确定场景与展示顺序}
+在比较几个候选场景后，我提出“我觉得还是用一个玻璃球展示效果比较好”。看到第一组结果后，我又问“我们这些效果图是逐步递进的吗”，希望读者能从相邻两幅图中看出一次改动带来的变化。
+
+据此，Codex 调整场景配置，将材质选择与焦散开关分开。图 4.1(a) 至 (c) 保持相机、背景和主光不变。先将镜面换成玻璃，观察山景在球内形成的倒像，再开启焦散，观察阴影中的亮斑。换用林地背景的图 (d) 同时改变了多项设置，我将它作为综合效果展示，焦散的定量比较只采用图 (b) 和 (c)。
+
+\par\medskip
+\tagp{例二\quad 让采样实验与玻璃球成像相联系}
+讨论采样优化时，我提出“不需要用到青瓷场景了，不能全部用玻璃球吗？”原场景的焦散由预先生成的光子图决定。即使增加相机射线，桌面上的光子落点也不会改变。Codex 据此提出并实现了微粗糙玻璃球与矩形面光源的组合，使亮斑的估计直接受到路径采样的影响。
+
+在已有性能表的基础上，我提出增加收敛曲线。Codex 从 \fn{runs.csv} 中读取三种方法、八档采样次数、五个随机种子对应的 120 条记录，逐组计算平均误差，并与表 1 核对。图 4.5 右侧放大了 48 至 96 SPP 区间，便于读出不同方法首次达到目标误差的档位。
+
+\par\medskip
+\tagp{例三\quad 审阅并修订报告初稿}
+审阅初稿时，我发现部分渲染图内容重复，而球内倒像和桌面亮斑对应的两条光路缺少图示。我提出精简图片、补充方法示意图，并要求摘要“讲一下前提、方法和实验结果”。我还提供了往届报告作为结构参考，要求第 3 章介绍的算法在第 4 章中有对应的实验分析。
+
+Codex 根据这些意见用 TikZ 绘制图 3.1，重写摘要，调整方法、实验分析与总结的行文顺序，并使用 \LaTeX{} 完成排版。报告中的玻璃球渲染图均由本地 C++ 程序生成。
+
+\subsection*{A.4\quad 使用效果与结果核对}
+我在审阅采样结果时关注的是降低误差所需的时间。为此，报告分别比较了固定采样次数和固定误差要求下的结果。Codex 使用 \fn{verify.py} 复核原图、统计表和首次达标的档位。64 SPP 下，自适应方法的平均误差低于普通 Halton，耗时却由 0.884 秒增至 0.960 秒。当平均 RMSE 上限取 4.20 时，两者首次达标的档位分别为 56 和 64 SPP。按这两档比较，自适应方法的耗时才降至 0.815 秒。
+
+
+\section*{附录 B\quad A1 程序与场景素材}\addcontentsline{toc}{section}{B　A1 程序与场景素材}
+本项目基于课程框架 \href{https://gitee.com/nankaigraphics/nrenderer-comment}{NRenderer} 开发。使用 Visual Studio 2022 编译 x64 Release 版本，运行 \fn{NRenderer.exe}，选择 \fn{A1\_PathTracing}。图 4.1、4.2、4.3、4.4 和 4.6 依次对应 \fn{Glass Steps}、\fn{IOR Test}、\fn{Dispersion Test}、\fn{Glass Sampling} 和 \fn{HDR Glass Orb}。图 4.5 由 \fn{convergence.py} 根据表 1 的五轮记录绘制。局部误差取图像左上角为原点，从 $(236,193)$ 截取 $96\times58$ 像素计算。表 1 可用 \fn{glass\_validation.py} 的 \fn{sampling} 选项复现。
+
+环境贴图取自 Poly Haven，采用 CC0 许可。各场景的水平转角与曝光倍率如下。
+\par\vspace{3mm}
+{\centering\renewcommand{\arraystretch}{1.23}
+\begin{tabular}{@{}llrr@{}}
+\toprule
+环境贴图&文件名&水平转角&曝光倍率\\
+\midrule
+\href{https://polyhaven.com/a/lago_disola}{Lago d'Isola}&\fn{lago\_disola.hdr}&$63^\circ$&0.88\\
+\href{https://polyhaven.com/a/autumn_crossing}{Autumn Crossing}&\fn{autumn\_crossing.hdr}&$20^\circ$&0.49\\
+\href{https://polyhaven.com/a/winter_lake_01}{Winter Lake}&\fn{winter\_lake\_01.hdr}&$19^\circ$&1.47\\
+\href{https://polyhaven.com/a/noordhoek_sunset}{Noordhoek Sunset}&\fn{noordhoek\_sunset.hdr}&$7^\circ$&0.67\\
+\bottomrule
+\end{tabular}\par}
+\vspace{5mm}
+\clearpage
+\input{appendix-a2}
+\label{lastpage}
+\end{document}

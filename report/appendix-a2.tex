@@ -1,0 +1,24 @@
+\running{附录}
+\section*{附录 C\quad A2 的 AI 使用说明与实验复现}
+\phantomsection\addcontentsline{toc}{section}{C　A2 的 AI 使用说明与实验复现}
+\subsection*{C.1\quad 分工与初版实现}
+李子谦负责 A2，提供了课程要求、已克隆的流体框架和团队仓库，要求在课程框架上完成二维、三维流体模拟与实验报告。OpenAI Codex 参与方案选择、核心代码生成、构建调试、结果导出和文字撰写。求解器与水面重建的主要代码由 Codex 根据上述要求编写。
+
+初版沿用课程二维和三维粒子系统中的分块表和粒子排序。两处 \fn{Solver::solve()} 共用 \fn{Pbf::step}。为排除初始位置随机性，粒子改为从格心释放。Codex 在本机运行自由落体、无障碍物溃坝和运动边界场景，逐步检查速度、位置、粒子数量以及到固体表面的距离。
+
+\subsection*{C.2\quad 调试和画面修改}
+\tagp{碰撞时的异常速度}早期版本的短程测试没有发现穿透，但延长模拟后，二维运动圆盘场景出现约 184 m/s 的异常速度。Codex 将步长从 $1/320$ s 缩短到 $1/640$ s，提高圆盘中心位置，并限制每轮位置修正量。复验时该组最高速度为 8.58 m/s。由于同时修改了三个因素，这组结果不能单独说明其中某一项的作用。
+
+\tagp{水面表现}小组讨论后提出提高画面真实感，并将实验合并成一份报告。Codex 参考粒子隐式曲面的相关工作\cite{zhu}，在 \fn{Water.h} 中实现邻域加权场、射线求交、折射、衰减和槽底受光估计。第一次输出时，浅灰背景与透明飞滴的亮度接近。随后调整环境亮度和底砖明暗，导出时在每个像素内做 $2\times2$ 采样。交互窗口使用较低分辨率和单采样。
+
+\tagp{结果和文稿}Codex 以 A1 报告的封面、双栏正文和附录为基础整理联合报告，保留 A1 的实验记录，补写摘要和第 6 至 8 节，核对导出的数据并用 \LaTeX{} 绘制曲线。图 7.1 的中图保留自初版，其余流体图取自修改后的程序。没有用生成式图像替代模拟结果。
+
+\subsection*{C.3\quad 程序与数据}
+在 Windows x64 的 Visual Studio 开发人员 PowerShell 中进入 \fn{A2} 目录，运行以下命令。实验使用 MSVC 19.51，交互显示需要 OpenGL 3.3。求解过程未使用第三方流体库。
+\begin{verbatim}
+cmake -S code -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel 8
+ctest --test-dir build --output-on-failure
+.\build\FluidSimulationSystem.exe --export
+\end{verbatim}
+省略 \fn{--export} 打开原框架。在 Inspector 选择 Lagrangian 2d 或 Lagrangian 3d，勾选 Moving obstacle 后点击 Continue。导出命令在当前目录写出六份 CSV 和结果图。文件名首位为维度，dam 和 ball 区分场景，末位为迭代次数。图 8.1 从 \fn{figures} 中读取日志，表 3 统计时跳过初始行。
