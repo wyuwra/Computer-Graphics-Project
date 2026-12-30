@@ -12,6 +12,12 @@ class Water {
     bool moving;
     V ball;
     float radius;
+    static V safeInverse(V dir) {
+        // A view parallel to a wall must not generate 0 * infinity.
+        for(int k=0;k<3;++k)
+            if(std::abs(dir[k])<1.e-8f) dir[k]=std::copysign(1.e-8f,dir[k]);
+        return 1.f/dir;
+    }
     static float sat(float x) {return std::clamp(x,0.f,1.f);}
     static float square(float x) {return x*x;}
     static float mix(float a,float b,float t) {return a+t*(b-a);}
@@ -59,7 +65,9 @@ class Water {
         V t=u-V(a);
         const float* f=&phi[index(a.x,a.y,a.z)];
         auto row=[&](int j){return mix(f[j],f[j+1],t.x);};
-        return mix(mix(row(0),row(side),t.y),mix(row(plane),row(plane+side),t.y),t.z);
+        float water=mix(mix(row(0),row(side),t.y),mix(row(plane),row(plane+side),t.y),t.z);
+        // Clip the smoothed interface to the four wetted walls.
+        return std::min(water,std::min(std::min(p.x,p.y),1.f-std::max(p.x,p.y)));
     }
     V normal(V p) const {
         V g;
@@ -95,11 +103,11 @@ class Water {
     static V environment(V r) {
         // Diffuse skylight and three rectangular studio reflectors.
         float sky=glm::smoothstep(-.14f,.55f,r.z);
-        V c=glm::mix(V(.002f,.009f,.028f),V(.32f,.61f,1.08f),sky);
+        V c=glm::mix(V(.003f,.012f,.027f),V(.48f,.70f,.94f),sky);
         auto panel=[](float x,float y,float w,float h) {
-            return 1-glm::smoothstep(.86f,1.f,std::max(std::abs(x/w),std::abs(y/h)));
+            return 1-glm::smoothstep(.56f,1.f,std::max(std::abs(x/w),std::abs(y/h)));
         };
-        if(r.y>.01f) c+=V(9.f,10.f,12.f)*panel(r.x/r.y+.35f,r.z/r.y-.54f,1.2f,.19f);
+        if(r.y>.01f) c+=V(9.f,10.f,12.f)*panel(r.x/r.y+.35f,r.z/r.y-.54f,1.16f,.12f);
         if(r.x<-.01f) c+=V(6,5.8f,5)*panel(-r.y/r.x+.3f,-r.z/r.x-.63f,.16f,.8f);
         if(r.z>.01f) c+=V(2.9f,3.4f,4)*panel(r.x/r.z-.4f,r.y/r.z-.5f,.25f,1.1f);
         return c;
@@ -107,7 +115,8 @@ class Water {
     V ceramic(V p,V dir) const {
         V n=glm::normalize(p-ball);
         float a=glm::max(0.f,glm::dot(n,V(-.48f,-.36f,.8f)));
-        return V(1.05f,.21f,.043f)*(.24f+.92f*a)+.085f*environment(glm::reflect(dir,n));
+        return V(.99f,.175f,.038f)*(.16f+1.16f*a)
+            +(.024f+.13f*std::pow(1-sat(-glm::dot(dir,n)),4.f))*environment(glm::reflect(dir,n));
     }
 
     static constexpr int grid=256;
@@ -126,8 +135,9 @@ class Water {
             p+=down*t;
             depth[i/2+grid*(j/2)]+=.25f*p.z;
             V refr=glm::refract(down,normal(p),1.f/1.333f);
+            if(ballHit(p,refr)<-p.z/refr.z || ballHit(V(p.x,p.y,1.04f),down)<t) continue;
             V q=p-refr*(p.z/refr.z);
-            int x=int(q.x*grid), y=int(q.y*grid);
+            int x=int(std::floor(q.x*grid)), y=int(std::floor(q.y*grid));
             if(unsigned(x)<grid && unsigned(y)<grid) lands[row*count+i]=x+y*grid;
         }
         for(int hit:lands) if(hit>=0) flux[hit]+=.25f;
@@ -143,8 +153,8 @@ class Water {
     V floorColor(V p) const {
         float edge=std::max(std::abs(p.x-.5f),std::abs(p.y-.5f))-.5f;
         if(edge>.014f) {
-            float shade=1-.78f*std::exp(-16*edge);
-            V ground=glm::mix(V(.054f,.112f,.165f),V(.005f,.015f,.039f),sat((p.y+.48f)*.65f));
+            float shade=1-.81f*std::exp(-9*edge);
+            V ground=glm::mix(V(.061f,.101f,.135f),V(.005f,.014f,.026f),glm::smoothstep(-1.1f,1.65f,p.y));
             return ground*shade;
         }
         if(edge>0) return edge<.005f?V(.04f,.075f,.10f):V(.32f,.53f,.63f);
@@ -154,7 +164,7 @@ class Water {
         float shadow=moving?1-.64f*std::exp(-50*glm::dot(glm::vec2(p-ball),glm::vec2(p-ball))):1;
         float wet=sat(depth[a]*20);
         float irradiance=1-.78f*wet+.44f*std::min(flux[a],6.f);
-        return V(.39f,.51f,.57f)*(tile*shadow*irradiance);
+        return V(.48f,.59f,.61f)*(tile*shadow*irradiance);
     }
     V background(V p,V dir) const {
         float t=dir.z<-.001f?-p.z/dir.z:100.f;
@@ -163,16 +173,59 @@ class Water {
         if(t<8 && t>=0) return floorColor(p+dir*t);
         return environment(dir);
     }
+    // Composite the thin acrylic boundary on the same orthographic rays as the
+    // water. The walls are visual guides, without secondary refraction.
+    static V tank(V p,V dir,V color,float stop) {
+        V inv=safeInverse(dir);
+        V u=(V(-.007f,-.007f,-.032f)-p)*inv;
+        V v=(V(1.007f,1.007f,1.f)-p)*inv;
+        V lo=glm::min(u,v),hi=glm::max(u,v);
+        float front=std::max({lo.x,lo.y,lo.z}),back=std::min({hi.x,hi.y,hi.z});
+        if(front>=back) return color;
+        for(float t:{back,front}) {
+            if(t>stop+.0001f && t!=front) continue;
+            V q=p+dir*t;
+            float x=std::min(q.x+.007f,1.007f-q.x);
+            float y=std::min(q.y+.007f,1.007f-q.y);
+            float corner=std::max(x,y);
+            bool top=q.z>.99999f;
+            if(q.z<0) {
+                float band=glm::smoothstep(-.032f,0.f,q.z);
+                color=V(.018f,.044f,.061f)*(x<y?.78f:1.2f)*(.48f+band);
+                if(q.z>-.004f || q.z<-.029f) color+=V(.075f,.105f,.125f);
+            } else if(top) {
+                float rim=std::min(x,y);
+                if(rim<.007f)
+                    color=glm::mix(color,V(.48f,.74f,.8f),rim<.002f?.53f:.15f);
+            } else {
+                float glint=std::exp(-square((corner-.002f)/.0017f));
+                float facing=std::abs(x<y?dir.x:dir.y);
+                float edge=1-glm::smoothstep(0.f,.009f,corner);
+                color*=V(.972f,.993f,.998f);
+                color+=V(.53f,.82f,.94f)*(.002f+.009f*(1-facing)+
+                    .049f*edge+.22f*glint+.13f*glm::smoothstep(.995f,1.f,q.z));
+                // Ten-centimetre graduations on the front left corner.
+                float tick=std::round(q.z*10);
+                if(y<x && q.y<0 && q.x>.008f && q.x<(tick==5?.058f:.032f) &&
+                   std::abs(q.z-.1f*tick)<.0016f)
+                    color=glm::mix(color,V(.72f,.86f,.91f),.72f);
+            }
+        }
+        return color;
+    }
+
     // Specular dielectric transport. Continue the transmitted path and follow
     // total internal reflections inside the water up to a fixed bounce limit.
-    V trace(V p,V dir) const {
-        V inv=1.f/dir;
+    V trace(V p,V dir,float& stop) const {
+        stop=-p.z/dir.z;
+        V inv=safeInverse(dir);
         V a=(-.045f-p)*inv, b=(1.045f-p)*inv;
         V lo=glm::min(a,b), hi=glm::max(a,b);
         float start=std::max({lo.x,lo.y,lo.z}), end=std::min({hi.x,hi.y,hi.z,-p.z/dir.z});
         if(end<=start) return background(p,dir);
         p+=dir*start;
         float t=crossing(p,dir,end-start,false);
+        stop=std::min(stop,start+std::min(ballHit(p,dir),t));
         if(t>=100 || ballHit(p,dir)<t) return background(p,dir);
         p+=dir*t;
         V n=normal(p);
@@ -188,7 +241,7 @@ class Water {
             float hit=ballHit(p,dir);
             float limit=std::min({ground,hit,1.85f});
             float len=std::min(crossing(p,dir,limit,true),limit);
-            V trans=glm::exp(-V(5.7f,1.54f,.77f)*len);
+            V trans=glm::exp(-V(5.3f,1.48f,.97f)*len);
             L+=throughput*(1.f-trans)*scatter;
             throughput*=trans;
             p+=dir*len;
@@ -220,9 +273,11 @@ public:
         for(int j=0;j<n;++j) for(int i=0;i<n;++i) {
             V c(0);
             for(int sy=0;sy<count;++sy) for(int sx=0;sx<count;++sx) {
-                V p=V(.5f,.5f,.41f)+2.f*eye+
-                (right*(i+(sx+.5f)/count-n*.5f)+up*(n*.5f-j-(sy+.5f)/count))/(.605f*n);
-                c+=trace(p,-eye);
+                V p=V(.5f,.5f,.48f)+2.f*eye+
+                (right*(i+(sx+.5f)/count-n*.5f)+up*(n*.5f-j-(sy+.5f)/count))/(.597f*n);
+                float stop;
+                V radiance=trace(p,-eye,stop);
+                c+=tank(p,-eye,radiance,stop);
             }
             c/=float(count*count);
             for(int k=0;k<3;++k) {

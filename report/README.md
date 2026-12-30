@@ -1,13 +1,24 @@
-# 联合实验报告
+# 计算机图形学大作业报告
 
-[完整 PDF](main.pdf) 的 LaTeX 入口为 [main.tex](main.tex)。在 Windows 上安装 TeX Live，确保宋体、黑体、楷体和 Times New Roman 可用。在本目录执行两轮 XeLaTeX，若页数变化，再执行一次以更新末页引用。
+| 版本 | PDF | LaTeX 入口 |
+|---|---|---|
+| A1 玻璃球的光线追踪与采样优化 | [独立报告](../A1/report/main.pdf) | [A1/report/main.tex](../A1/report/main.tex) |
+| A2 二维与三维粒子流体模拟 | [独立报告](../A2/report/main.pdf) | [A2/report/main.tex](../A2/report/main.tex) |
+| A1 与 A2 合并版 | [联合报告](main.pdf) | [report/main.tex](main.tex) |
+
+合并版共用封面和目录，依次排入 A1 摘要、A1 正文、A2 摘要、A2 正文。参考文献合并去重，附录统一放在末尾。附录 A 和 B 保留 A1 的 AI 使用说明、程序与场景素材，附录 C 记录 A2 的 AI 使用情况和实验复现步骤。
+
+## 编译
+
+每份报告均可单独复制对应的整个 report 目录编译。在 Windows 上安装 TeX Live，确保宋体、黑体、楷体和 Times New Roman 可用。进入需要编译的报告目录，执行以下命令。若日志提示交叉引用变化，再编译一次。
 
 ~~~powershell
 xelatex -halt-on-error main.tex
 xelatex -halt-on-error main.tex
 ~~~
 
-- main.tex 包含双人封面、摘要、目录、参考文献和 A1 附录。
-- a1.tex 保留王雅枫的玻璃球光线追踪与采样实验，a2.tex 为李子谦的粒子模拟和透明水面实验。appendix-a2.tex 记录 A2 开发过程与复现步骤。
-- figures 中包含两部分插图及 A2 的 CSV。可单独复制整个 report 目录编译。screen.png 来自初版 A2 程序，用于图 7.1 对照。其余 A2 图可用当前框架的 --export 重建。
-- 第 8 节曲线直接从 CSV 读取。替换日志后需同步核对正文数值和表 3。
+## 同步内容
+
+- A1 的摘要及正文分别在 abstract-a1.tex 和 a1.tex，取自 A1/report/main.tex。
+- 修改 A2 时先编辑 A2/report 中的 abstract-a2.tex、a2.tex、appendix-a2.tex，再将这三个文件同步到本目录。图表引用由 LaTeX 随章节编号更新。
+- A2 的图像和日志在独立版的 data 目录及合并版的 figures 目录各保留一份。screen.png 是初版水面重建的对照图，其余流体图可用当前框架的 --export 导出。曲线直接读取 CSV，更新实验后还需核对摘要、正文和表格中的统计值。

@@ -1,0 +1,13 @@
+{\centering\zihao{4}摘要\par}
+\vspace{3mm}
+\begingroup
+\setlength{\parindent}{2em}
+\setlength{\parskip}{0pt}
+水柱向右倾泻时，一枚来回移动的圆盘把水流分成了两股。一股紧贴底板向前推进，另一股从圆盘上方越过。若只记录水流最前端到达右壁的时间，就会漏掉两股水流在竖直方向上的差异。
+
+本文在课程流体框架中用粒子法模拟二维和三维水柱溃坝。每步先预测粒子位置，再交替修正局部过密和固体穿透。二维实验用速度着色和流向箭头观察分流，三维实验从粒子位置重建隐式曲面，沿折射光线查找出射点，以水下砖缝的偏移观察水面起伏。
+
+在二维实验中，加入运动圆盘后，水流前缘提前 18.75 ms 越过距右壁 2 cm 的标记线，但在 0.35 s 时，水体质心比无圆盘时高 11.1 cm。三维实验中，加入运动球体前后，前缘到达时间仅相差一个时间步。对无障碍物的两组场景，将每步约束投影由三次增加到五次，二维和三维平均正密度偏差分别降低约 $42\%$ 和 $45\%$。
+\par\noindent\textbf{关键词：}粒子法，位置约束，水柱溃坝，运动边界，隐式曲面\par
+\vspace{2pt}\noindent\textbf{项目代码}\quad\href{https://github.com/wyuwra/Computer-Graphics-Project/tree/main/A2}{\textcolor[HTML]{185884}{\texttt{https://github.com/wyuwra/Computer-Graphics-Project/tree/main/A2}}}\par
+\endgroup

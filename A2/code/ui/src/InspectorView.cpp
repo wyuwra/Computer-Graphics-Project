@@ -49,6 +49,26 @@ namespace FluidSimulation
         ImGui::Text("Mean compression: %.3f %%",100*f.meanCompression);
         ImGui::Text("Peak compression: %.3f %%",100*f.peakCompression);
         ImGui::Text("Contact projections: %d",f.contacts);
+        if(method.id==0 || method.points) {
+            ImGui::Separator();
+            ImGui::TextUnformatted("Speed (m/s)");
+            ImVec2 start=ImGui::GetCursorScreenPos();
+            auto* list=ImGui::GetWindowDrawList();
+            auto color=[](float v) {
+                auto c=a2::Surface::speedColor(v);
+                return IM_COL32(int(c.r),int(c.g),int(c.b),255);
+            };
+            for(int i=0;i<5;++i) {
+                float x=start.x+46*i;
+                list->AddRectFilledMultiColor({x,start.y},{x+46,start.y+10},
+                    color(i),color(i+1),color(i+1),color(i));
+                const char* labels[]={"0","1","2","3","4","5+"};
+                list->AddText({x,start.y+14},IM_COL32_WHITE,labels[i]);
+            }
+            list->AddText({start.x+226,start.y+14},IM_COL32_WHITE,"5+");
+            ImGui::Dummy({250,34});
+            if(!method.points) ImGui::TextDisabled("Arrows show local flow direction.");
+        }
     }
 
     void InspectorView::display()

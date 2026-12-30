@@ -1,18 +1,33 @@
-% A2 follows the A1 section numbering and the same two-column layout.
 \newcommand{\triple}[3]{\par\noindent
 \includegraphics[width=.326\linewidth]{#1.png}\hfill
 \includegraphics[width=.326\linewidth]{#2.png}\hfill
 \includegraphics[width=.326\linewidth]{#3.png}\par}
 
-\section{水柱溃坝的粒子模拟}
+\newcommand{\timestrip}[3]{\par\noindent
+\makebox[.326\linewidth]{\small $t=#1$ s}\hfill
+\makebox[.326\linewidth]{\small $t=#2$ s}\hfill
+\makebox[.326\linewidth]{\small $t=#3$ s}\par}
+\definecolor{slow}{RGB}{13,46,92}
+\definecolor{middle}{RGB}{0,175,180}
+\definecolor{fast}{RGB}{255,205,88}
+\newcommand{\speedbar}{\par\noindent\centering
+\begin{tikzpicture}[x=1.35cm,y=1cm,font=\footnotesize]
+\node[anchor=east] at (-.18,.1){速率（m/s）};
+\shade[left color=slow,right color=middle] (0,0) rectangle (3,.2);
+\shade[left color=middle,right color=fast] (3,0) rectangle (5,.2);
+\foreach \k in {0,...,4}{\node[below] at (\k,0){\k};}
+\node[below] at (5,0){$\geq 5$};
+\end{tikzpicture}\par}
+\section{水柱溃坝的粒子模拟}\label{flow:motion}
+\timestrip{0}{0.35}{0.70}
 \triple{3dam5_0}{3dam5_224}{3dam5_448}
-\leg{图 6.1\quad 三维水柱从静止释放。左至右分别为 0、0.35 和 0.70 s。}
+\leg{图 \ref{flow:motion}.1\quad 水柱释放、铺展和沿右壁上冲。槽边短刻度间距为 0.1 m，长刻度位于半高处。}
 
 \colstart
-\subsection{从球面到自由表面}
-第 3 节中的玻璃球有确定的半径。给定相机光线，解一元二次方程就能求出入射点和出射点。图 6.1 中的水面会翻卷、断开，还可能在水体中包住空气。只记录相机看到的第一层深度，无法确定水中光线从哪里离开。
+\subsection{水柱释放与观测量}
+水柱从静止释放，底部先向右摊开。前缘撞到右壁后，后方仍有水流向前推进，水面开始向上翻卷（图 \ref{flow:motion}.1）。前缘第一次接近右壁时，后方粒子还在不断挤入靠墙的区域。局部压缩何时达到峰值，能否仅从前缘位置判断？
 
-为此，先在课程框架中分别计算平面和空间内的粒子运动，再利用同一时刻的粒子重建水面。二维图用颜色表示速度，便于分辨水舌和回流。三维图则在槽底铺设方砖，以砖缝在水中的形变观察折射。
+实验同时记录最右侧粒子的位置、全体粒子的平均高度和局部密度。二维图用颜色标出速率，在 $17\times17$ 个采样位置用邻近粒子的加权平均速度确定箭头方向。三维图在槽底铺设方砖，便于观察折射造成的砖缝偏移。
 
 \tagp{初始条件}取边长 1 m 的封闭方箱。水柱靠左贴底，初速为零。二维沿 $y$ 轴向上，三维沿 $z$ 轴向上。粒子置于格心，三维水柱沿 $y$ 轴两侧各留三个粒子间距。所有实验取重力加速度 $9.8\,\mathrm{m/s^2}$、步长 $1/640$ s。
 
@@ -26,7 +41,7 @@
 三维 & $1/32$ & $10\times26\times25$ & 6\,500\\
 \bottomrule
 \end{tabular}\par}
-\leg{表 2\quad 两组溃坝实验的初始粒子分布}
+\refstepcounter{table}\label{flow:init}\leg{表 \ref{flow:init}\quad 两组溃坝实验的初始粒子分布}
 
 \colnext
 \subsection{密度约束}
@@ -73,7 +88,7 @@
 该系数用于数值耗散，未按真实流体的黏度标定。
 \colnext
 \subsection{圆盘和球体的运动边界}
-盒壁将粒子中心限制在 $[d/2,1-d/2]^D$ 内，去除朝外的法向速度。为观察障碍物如何改变流向，在箱内放入半径 $R=0.123$ m 的圆盘或球体。中心高度保持在 0.217 m，水平位置为
+槽壁将粒子中心限制在 $[d/2,1-d/2]^D$ 内，去除朝外的法向速度。为观察障碍物如何改变流向，在箱内放入半径 $R=0.123$ m 的圆盘或球体。中心高度保持在 0.217 m，水平位置为
 \[
  x_c(t)=0.5+0.26\cos(7t)\quad(\mathrm m).
 \]
@@ -88,17 +103,19 @@
 
 \tagp{时间积分检查}单独释放一颗高度为 0.5 m 的粒子，去掉其余粒子及障碍物。前 20 步内粒子不会触壁。第 20 步高度应为 $0.5-9.8\,\Delta t^2\sum_{j=1}^{20}j$，二维和三维的计算值与该离散解相差均小于 $2\times10^{-5}$ m。
 \colend
+\timestrip{0.20}{0.35}{0.70}
 \triple{2ball5_128}{2ball5_224}{2ball5_448}
-\leg{图 6.2\quad 运动圆盘前的分流与回落。左至右为 0.20、0.35、0.70 s。深蓝、青、黄对应 0、3、5 m/s 及以上。}
+{\speedbar}
+\leg{图 \ref{flow:motion}.2\quad 圆盘上方形成水舌，下方出现贴底射流。等长箭头表示流向，低于 0.24 m/s 或采样不足处略去。}
 
 \clearpage
-\section{从离散粒子重建透明水体}
+\section{从离散粒子重建透明水体}\label{flow:surface}
 \triple{3dam5_points}{screen}{3dam5_320}
-\leg{图 7.1\quad 同一时刻（0.50 s）的粒子速度图、初版屏幕空间表面和三维隐式曲面渲染。}
+\leg{图 \ref{flow:surface}.1\quad 同一时刻（0.50 s）的粒子速度图、初版屏幕空间表面和三维隐式曲面渲染。}
 
 \colstart
-\subsection{水面在哪里}
-图 7.1 中间一幅采用初版方法。把粒子视为小球，在屏幕上保留最近深度，经滤波后由相邻深度差估算法线。Truong 和 Yuksel 的窄范围滤波可改善深度间断处的轮廓保持效果\cite{filter}。初版仅做限深平滑，并把视线上的粒子弦长相加，波峰后方的水也会算进同一层。改变折射方向后，原来的厚度估计就不再适用。
+\subsection{由粒子位置确定水面}
+图 \ref{flow:surface}.1 中间一幅采用初版方法。把粒子视为小球，在屏幕上保留最近深度，经滤波后由相邻深度差估算法线。Truong 和 Yuksel 的窄范围滤波可改善深度间断处的轮廓保持效果\cite{filter}。初版仅做限深平滑，并把视线上的粒子弦长相加，波峰后方的水也会算进同一层。改变折射方向后，原来的厚度估计就不再适用。
 
 参考 Zhu 和 Bridson 由邻域加权中心构造隐式表面的思路\cite{zhu}，在每个采样点 $\mathbf x$ 附近计算
 \[
@@ -110,19 +127,19 @@
  \phi=\min\left\{0.69d-\|\mathbf x-\bar{\mathbf x}\|,
                    d\Big(\sum_i b_i-0.48\Big)\right\}.
 \]
-无邻居时将场值设为 $-2d$。沿三轴各以 $[1,2,1]/4$ 平滑一次，取正值区域为水体。网格间距 $1/96$ m，仅用于渲染。表面法线由 $-\nabla\phi$ 归一化得到。
+无邻居时将场值设为 $-2d$。沿三轴各以 $[1,2,1]/4$ 平滑一次，再将正值区域裁到槽壁以内。网格间距 $1/96$ m，仅用于渲染。表面法线由 $-\nabla\phi$ 归一化得到。
 \colnext
-\subsection{光线从哪里离开}
-沿正交相机射线以 $1.05/96$ m 为步长采样三线性插值场。相邻场值变号后，用六次二分细化交点。按第 3 节的折射关系\cite{dielectric}，取折射率 1.333 求水中方向。换方向后继续搜索出射面，同时比较球面及槽底的交点距离。若发生全反射，则沿反射方向继续，水中最多追踪四段。
+\subsection{水中光路与出射点}
+沿正交相机射线以 $1.05/96$ m 为步长采样三线性插值场。相邻场值变号后，用六次二分细化交点。根据斯涅尔定律\cite{dielectric}，取折射率 1.333 求水中方向。换方向后继续搜索出射面，同时比较球面及槽底的交点距离。若发生全反射，则沿反射方向继续，水中最多追踪四段。
 
 反射权重采用 Schlick 近似，法向反射率约为 0.02037。设光线在水中走过长度 $\ell$，各通道的透射比例取
 \[
  T_c=\exp(-\sigma_c\ell),\quad
  \boldsymbol\sigma=(5.7,1.54,0.77)\,\mathrm m^{-1}.
 \]
-这组着色参数使较长光路上的红光衰减更快。水面反射的是程序生成的天光和矩形亮面，颜色未按实测水样校准。
+红光随光程增长衰减得较快。水面反射天光和矩形亮面，参数未按实测水样校准。透明槽壁只用于标示边界，不参与二次折射。
 
-\tagp{槽底亮纹}从上方均匀发射 $512^2$ 条平行光线。取第一次入水的折射方向，延伸到槽底，将落点投到 $256^2$ 网格中，平滑后调制底砖亮度。与玻璃球的两次折射不同，此处假定折射后到达槽底，悬空水滴和球体遮挡会使这种估计产生偏差。
+\tagp{槽底亮纹}从上方发射 $512^2$ 条竖直光线，求首次入水后的折射方向。剔除被球体挡住的光线，将落点累积到 $256^2$ 网格，平滑后调制底砖亮度。悬空水滴的出射折射尚未计入。
 \colend
 
 \medskip
@@ -153,21 +170,21 @@
 \end{scope}
 \end{tikzpicture}
 \end{center}
-\leg{图 7.2\quad 相机光线的折射与反射（左）及槽底受光估计（右）。左侧虚线表示未折射的延长线。}
+\leg{图 \ref{flow:surface}.2\quad 相机光线的折射与反射（左）及槽底受光估计（右）。左侧虚线表示未折射的延长线。}
 
 \clearpage
-\section{流体实验结果与分析}
+\section{流体实验结果与分析}\label{flow:results}
 \subsection{迭代次数与撞壁误差}
 \colstart
-用 3 次和 5 次投影分别计算相同的溃坝场景。每步完成后重算 $C_i^n$，以全部粒子和时间步的平均值 $\bar C$ 衡量整体压缩，以最大值 $C_{\max}$ 检查局部冲击。每组模拟 1.5 s，统计第 1 至 960 步。每颗粒子的质量固定，六组实验均未增删粒子。
+用 3 次和 5 次投影分别计算相同的溃坝场景。每步完成后重算 $C_i^n$，以全部粒子和时间步的平均值 $\bar C$ 衡量整体压缩，以最大值 $C_{\max}$ 检查局部冲击。每组统计 960 步（1.5 s），粒子质量和总数保持不变。
 
-从表 3 可以看到，二维平均压缩量下降约 $42\%$，三维下降约 $45\%$。两次额外迭代需要重新分块和求解，因此该实验只比较误差，不据此推断运行效率。
+由表 \ref{flow:stats} 可见，二维平均压缩量下降约 $42\%$，三维下降约 $45\%$。每轮都要重新分块和求解，迭代次数增加也会带来额外开销。
 \colnext
-二维溃坝的最右粒子在第 199 步到达 $x=0.98$ m。五轮投影下，局部压缩峰值出现在第 216 步，比首次到达晚约 0.027 s。前缘触壁时，后面的粒子仍向右运动，水流随后沿壁面上冲。图 8.1 左图中第一次明显的尖峰出现在这个阶段。
+最右侧粒子首次越过 $x=0.98$ m 即记为前缘到达。二维无圆盘组在第 199 步到达，第 201 步触壁。五轮投影下，压缩峰值出现在第 216 步。到第 224 步，近壁水流已转向上方，后方水流仍向右推进。
 
-平均偏差包含大量不受压的自由表面粒子。二维圆盘组平均值仅为 $0.1983\%$，但第 196 步有粒子的偏差达 $12.74\%$。仅凭均值不能认为每个粒子都满足不可压缩条件。
+自由表面有许多粒子未受压，均值容易掩盖局部冲击。二维圆盘组的平均压缩量仅为 $0.1983\%$，第 196 步却有粒子达到 $12.74\%$。
 \colend
-\leg{表 3\quad 迭代次数和运动边界对正密度偏差的影响。峰值为全部粒子在全部时刻的最大值。}
+\refstepcounter{table}\label{flow:stats}\leg{表 \ref{flow:stats}\quad 迭代次数和运动边界对正密度偏差的影响。峰值为全部粒子在全部时刻的最大值。}
 {\centering\small\renewcommand{\arraystretch}{1.22}
 \begin{tabular}{@{}lrrrrr@{}}
 \toprule
@@ -183,45 +200,84 @@
 \bottomrule
 \end{tabular}\par}
 \bigskip
-\pgfplotsset{curves/.style={width=.50\linewidth,height=58mm,grid=major,grid style={gray!16},no markers,
+\pgfplotsset{curves/.style={width=.496\linewidth,height=52mm,grid=major,grid style={gray!16},no markers,
 xlabel={时间（s）},tick label style={font=\footnotesize},label style={font=\small},xmin=0,
-legend style={font=\footnotesize,draw=none,fill=none},legend pos=north east}}
+legend style={font=\footnotesize,draw=none,fill=white,inner sep=1pt},legend pos=north east}}
 \noindent\begin{tikzpicture}
 \begin{axis}[curves,xmax=.75,ymin=0,ymax=16,ylabel={最大正偏差（\%）}]
-\addplot[orange!90!black] table[col sep=comma,x=time,y expr={100*\thisrow{peak_compression}}]{figures/2dam3.csv};
-\addplot[blue!70!black] table[col sep=comma,x=time,y expr={100*\thisrow{peak_compression}}]{figures/2dam5.csv};
+\addplot[orange!82!black] table[col sep=comma,x=time,y expr={100*\thisrow{peak_compression}}]{\flowDir/2dam3.csv};
+\addplot[blue!70!black] table[col sep=comma,x=time,y expr={100*\thisrow{peak_compression}}]{\flowDir/2dam5.csv};
 \legend{三次投影,五次投影}
+\draw[gray,dashed] (axis cs:0.3109375,0)--(axis cs:0.3109375,16);
+\node[anchor=east,font=\scriptsize] at (axis cs:.30,13){前缘到达};
 \end{axis}
 \end{tikzpicture}\hfill\begin{tikzpicture}
-\begin{axis}[curves,xmax=1.5,ymin=0,ymax=.42,ylabel={质心高度（m）},legend columns=2]
-\addplot[blue!70!black,thick] table[col sep=comma,x=time,y=height]{figures/2dam5.csv};
-\addplot[orange!90!black,thick] table[col sep=comma,x=time,y=height]{figures/2ball5.csv};
-\addplot[blue!70!black,dashed] table[col sep=comma,x=time,y=height]{figures/3dam5.csv};
-\addplot[orange!90!black,dashed] table[col sep=comma,x=time,y=height]{figures/3ball5.csv};
+\begin{axis}[curves,xmax=1.5,ymin=0,ymax=.42,ylabel={质心高度（m）},legend columns=2,y tick label style={/pgf/number format/fixed},ytick={0,0.1,0.2,0.3,0.4}]
+\addplot[blue!70!black,thick] table[col sep=comma,x=time,y=height]{\flowDir/2dam5.csv};
+\addplot[orange!82!black,thick] table[col sep=comma,x=time,y=height]{\flowDir/2ball5.csv};
+\addplot[blue!70!black,dashed] table[col sep=comma,x=time,y=height]{\flowDir/3dam5.csv};
+\addplot[orange!82!black,dashed] table[col sep=comma,x=time,y=height]{\flowDir/3ball5.csv};
 \legend{二维,二维圆盘,三维,三维球体}
+\draw[gray,dashed] (axis cs:.35,0)--(axis cs:.35,.42);
+\draw[<->,black] (axis cs:.35,.147215)--(axis cs:.35,.25827);
 \end{axis}
 \end{tikzpicture}
-\leg{图 8.1\quad 左图为二维溃坝前 0.75 s 的逐步最大压缩量。右图比较五次投影下四个场景的质心高度。}
-\triple{2dam5_128}{2dam5_224}{2dam5_320}
-\leg{图 8.2\quad 二维水柱在 0.20、0.35 和 0.50 s 的铺展、撞壁与上冲。颜色与图 6.2 使用同一速度标尺。}
+\leg{图 \ref{flow:results}.1\quad 左图虚线标记前缘到达时刻。右图箭头标出 0.35 s 时两组二维实验的质心高度差。}
+\timestrip{0.20}{0.35}{0.70}
+\triple{2dam5_128}{2dam5_224}{2dam5_448}
+\leg{图 \ref{flow:results}.2\quad 无圆盘时水柱沿底板铺展，撞壁后向上翻卷。时刻、速度标尺和箭头含义均与图 \ref{flow:motion}.2 一致。}
 
 \clearpage
-\subsection{水流如何绕过运动固体}
+\subsection{运动固体对分流和回落的影响}
+\timestrip{0.20}{0.50}{1.50}
 \triple{3dam5_128}{3dam5_320}{3dam5_960}
 \smallskip
 \triple{3ball5_128}{3ball5_320}{3ball5_960}
-\leg{图 8.3\quad 无障碍物（上）与运动球体（下）。同列对应同一时刻，从左到右为 0.20、0.50、1.50 s。}
+\leg{图 \ref{flow:results}.3\quad 同一机位下的三维溃坝。上排为无球对照组，下排加入运动球体。}
 \colstart
-\tagp{分流与回落}对照图 6.2 和图 8.2 的中图，圆盘将水柱分成两股。下方间隙只允许一部分水通过，上方的水舌越过圆盘，尚未落到槽底。在 0.35 s，加入圆盘前后的质心高度分别为 0.147 m 和 0.258 m，相差 0.111 m。
+\tagp{前缘更早到达，水柱却回落得更慢}加入圆盘后，二维前缘在第 187 步就越过了 0.98 m，比无圆盘时早 12 步（18.75 ms）。但在 0.35 s 读出所有粒子的平均高度，有圆盘时为 0.258 m，无圆盘时为 0.147 m，相差 11.1 cm。
 
-同一时刻，三维球体组的质心高度只比对照组高 0.008 m。三维粒子可以绕球体两侧运动。两组实验的初始填充比例、粒子间距和接触间隙相对分辨率也不同，因而不能将数值上的差别全部归因于空间维度。
+对照图 \ref{flow:motion}.2 和图 \ref{flow:results}.2 中间两幅就能看出原因。穿过下方间隙的薄层水流先冲到右壁，越过圆盘的水舌仍悬在半空。一个量只跟踪最靠右的粒子，另一个量计入了整团水。到 0.70 s，无圆盘组沿右壁上冲，质心反而高出约 5.5 cm。
 
-\tagp{球面附近的折射}图 8.3 下排左图中，水柱尚未完全越过球体，球面外轮廓清晰。中图中有一部分球面隔着水层可见，球面高光和轮廓随水面方向改变。到右图，水位降低，球顶露出，水下部分仍有形变。
+三维有球组和无球组分别在第 230 和 231 步越过同一条线，整个过程中质心高度差的绝对值均小于 9 mm。球体两侧也可通水，但两种维度的初始填充比例、粒子间距不同，尚不能把差异全部归因于绕流空间。
+
+
 \colnext
-\tagp{渲染对照}图 7.1 的三幅图均取第 320 步。中图的阴影主要来自沿观察方向累加的粒子厚度。右图可以透过薄水层看到弯曲的砖缝，在水舌边缘还能看到来自矩形亮面的反射。对照实验中，六份运动记录与修改渲染前逐字节一致。颜色和轮廓的变化来自表面重建与着色，不表示物理误差有所下降。
+\tagp{从砖缝判断折射效果}图 \ref{flow:surface}.1 的三幅图对应同一时刻。初版将视线上的粒子厚度累加，能看到水体深浅，但下方的砖缝几乎消失。改用三维交点求光程后，前排砖缝透过水面仍然可见。同一条缝在水层较薄的区域接近直线，在波峰下发生弯曲。
 
-\subsection{局限与改进方向}
-第 960 步仍可见水面起伏。离散粒子间距限制了能够分辨的最细水舌，重建中的平滑还会使小水滴缩小。已有的单边密度约束不会纠正局部欠密。若继续提高分辨率，可在相同水柱体积下逐级减小粒子间距，比较前缘到达时间、自由表面高度和重建体积，区分物理求解与表面提取造成的偏差。
+本轮调整槽壁、光照和箭头后重新运行六组实验。逐一比对新旧 CSV，六份日志均与调整前完全一致。
 
-玻璃球和水面实验共用折射定律。对玻璃球，光路主要受折射率与表面粗糙度影响。对水体，粒子采样和界面法线也直接影响成像，尤其在掠射角附近，细小的法线偏差就可能改变全反射判断。
+\tagp{球面附近的折射}图 \ref{flow:results}.3 下排中间一幅摄于 0.50 s。此时水流越过球体，球面上的亮斑被切成几段。到 1.50 s，球顶露出，水下轮廓仍有偏移。
 \colend
+\clearpage
+\section{流体实验小结}
+将前缘首次越过 $x=0.98$ m 和局部压缩量达到峰值的时刻记在同一张表中。两者之间的时间差由步号之差乘以 $1/640$ s 得到。每一组中，压缩最强的时刻都晚于前缘越过标记线的时刻。
+
+\par\medskip
+{\centering\small\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+场景 & 每步迭代 & 前缘到达步号 & 压缩峰值步号 & 间隔（ms）\\
+\midrule
+二维溃坝 & 3 & 199 & 219 & 31.25\\
+二维溃坝 & 5 & 199 & 216 & 26.56\\
+二维圆盘 & 5 & 187 & 196 & 14.06\\
+\midrule
+三维溃坝 & 3 & 232 & 257 & 39.06\\
+三维溃坝 & 5 & 231 & 255 & 37.50\\
+三维球体 & 5 & 230 & 249 & 29.69\\
+\bottomrule
+\end{tabular}\par}
+\refstepcounter{table}\label{flow:timing}\leg{表 \ref{flow:timing}\quad 六组实验中前缘到达标记线与最大局部压缩的时间间隔。}
+
+\medskip
+\colstart
+\tagp{迭代次数与前缘位置}二维无圆盘实验中，增加两次投影后，峰值由 $14.72\%$ 降至 $7.76\%$，前缘到达时刻却没有改变。三维无球组也只相差一步。若只看水流到达标记线的时间，很难判断增加约束迭代对局部压缩的影响。
+
+加入运动圆盘后，上下两股水流的速度和去向不同。前缘越过标记线的时刻提前，质心在 0.35 s 时仍比无圆盘组高出 11.1 cm。此时贴底水流已贴近右壁，越过圆盘的水舌仍在下落。
+\colnext
+\tagp{分辨率与静水平衡}单边约束只修正局部过密，粒子间距还限制了能够分辨的最细水舌。若保持初始水柱体积不变，逐级减小粒子间距，就可以比较前缘位置、自由表面高度和重建体积随分辨率的变化。
+
+图 \ref{flow:results}.3 最后一列的水面已趋平，但有球组和无球组的最大速率仍为 1.76 和 1.13 m/s。球体还在按给定轨迹摆动。若要检验静水平衡，应先停止球体运动，再持续记录总动能和液面高度差。
+\colend
+\medskip

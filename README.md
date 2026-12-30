@@ -2,7 +2,7 @@
 
 - [A1 光线追踪](A1/README.md) 基于课程提供的 [NRenderer](https://gitee.com/nankaigraphics/nrenderer-comment) 框架。主要代码在 `A1/code/components/ray_tracing`，测试场景和 HDR 全景在 `A1/resource/ray_tracing`。
 - [A2 流体模拟](A2/README.md) 在课程粒子框架中实现二维和三维溃坝、运动固体交互、隐式曲面重建与水体折射。[查看动画](A2/report/demo.gif)
-- [联合实验报告 PDF](report/main.pdf) · [LaTeX 源文件](report/main.tex) · [编译说明](report/README.md)
+- [A1 独立报告](A1/report/main.pdf) · [A2 独立报告](A2/report/main.pdf) · [联合实验报告 PDF](report/main.pdf) · [LaTeX 源文件](report/main.tex) · [编译说明](report/README.md)
 
 ## 编译和测试 A1
 

@@ -1,0 +1,13 @@
+{\centering\zihao{4}摘要\par}
+\vspace{3mm}
+\begingroup
+\setlength{\parindent}{2em}
+\setlength{\parskip}{0pt}
+玻璃球表面的反射、球内的倒像以及承接面上的焦散，分别反映了光在介质界面处的能量分配、传播方向和空间分布。常规的递归光线追踪可以表现前两种现象，但从漫反射表面出发的光线很难经过连续折射后恰好到达光源，因而难以在有限的采样次数下得到清晰的焦散。
+
+本文基于 NRenderer 框架，采用高动态范围环境贴图描述远处景物，结合菲涅尔反射和色散模型模拟玻璃球在不同环境中的成像。针对光滑玻璃球的聚光现象，采用光子映射估计桌面辐照度。对于微粗糙玻璃球，进一步比较随机采样、Halton 采样和基于亮度方差的自适应 Halton 采样。
+
+实验结果表明，球内景物随折射率的变化发生形变，透过球体的光线在桌面阴影中形成局部亮斑。阿贝数由 60 降至 15 时，条纹图像中红、蓝通道的边缘间距由 0.67 增至 2.62 像素。在平均每像素采样 64 次时，自适应 Halton 相较于普通 Halton 将亮斑区域和全图的均方根误差分别降低了 $11.5\%$ 和 $4.6\%$。在每像素采样 16 次时，普通 Halton 的全图误差最低。
+\par\noindent\textbf{关键词：}光线追踪，环境贴图，玻璃色散，焦散，自适应采样\par
+\vspace{2pt}\noindent\textbf{项目代码}\quad\href{https://github.com/wyuwra/Computer-Graphics-Project/tree/main/A1}{\textcolor[HTML]{185884}{\texttt{https://github.com/wyuwra/Computer-Graphics-Project/tree/main/A1}}}\par
+\endgroup

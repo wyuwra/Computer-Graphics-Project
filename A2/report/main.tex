@@ -1,204 +1,94 @@
-\documentclass[11pt,a4paper,fontset=fandol]{ctexart}
-\usepackage[left=22mm,right=22mm,top=23mm,bottom=22mm,headheight=16pt]{geometry}
-\usepackage{amsmath,booktabs,graphicx,xcolor,fancyhdr,pgfplots}
+% !TeX program = xelatex
+% Compile twice to update the contents, references and page count.
+\documentclass[UTF8,fontset=none,zihao=5]{ctexart}
+\usepackage[a4paper,left=21mm,right=21mm,top=24mm,bottom=23mm,headheight=15pt,headsep=8mm,footskip=12mm]{geometry}
+\usepackage{fontspec,graphicx,amsmath,booktabs,array,fancyhdr}
+\usepackage{tikz}
+\usepackage{pgfplots}
 \pgfplotsset{compat=1.18}
-\definecolor{ink}{HTML}{103351}
-\definecolor{blue}{HTML}{006D95}
-\definecolor{amber}{HTML}{C7551C}
+\usepackage[hidelinks]{hyperref}
+\setmainfont{Times New Roman}
+\setCJKmainfont[BoldFont=SimHei]{SimSun}
+\setCJKsansfont{SimHei}
+\setCJKmonofont{SimSun}
+\hypersetup{pdftitle={计算机图形学大作业报告 — 二维与三维粒子流体模拟},pdfauthor={李子谦}}
+\graphicspath{{data/}}
 \pagestyle{fancy}\fancyhf{}
-\fancyhead[L]{\small\color{ink}南开大学\quad 计算机图形学课程设计}
-\fancyhead[R]{\small\color{blue}A2\quad 流体模拟器}
-\fancyfoot[L]{\small\color{ink}粒子法实验报告\quad / \quad 二维与三维溃坝}
-\fancyfoot[R]{\color{blue}\thepage}
-\ctexset{section={format=\Large\sffamily\bfseries\color{ink},beforeskip=6pt,afterskip=8pt},
-subsection={format=\large\sffamily\bfseries\color{blue},beforeskip=10pt,afterskip=4pt}}
-\setlength{\parskip}{3pt}
+\newcommand{\running}[1]{\fancyhead[L]{\small #1}}
+\running{二维与三维粒子流体模拟}
+\fancyhead[R]{\small 计算机图形学大作业报告}
+\fancyfoot[C]{\small \thepage\ of \pageref{lastpage}}
+\renewcommand{\headrulewidth}{.5pt}
+\setlength{\parindent}{2em}
+\setlength{\parskip}{1.5pt}
+\linespread{1.23}
+\setlength{\columnsep}{4mm}
 \setlength{\abovedisplayskip}{5pt}
 \setlength{\belowdisplayskip}{5pt}
-\renewcommand{\arraystretch}{1.24}
-\newcommand{\shot}[2]{\includegraphics[width=.324\linewidth]{data/#1_#2.png}}
-\newcommand{\triplet}[4]{\noindent\shot{#1}{#2}\hfill\shot{#1}{#3}\hfill\shot{#1}{#4}\par}
-\newcommand{\legendline}[1]{\noindent{\small\color{ink}#1}\par}
-\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\setlength{\emergencystretch}{1.8em}
+\ctexset{section={format=\raggedright\bfseries\zihao{-3},beforeskip=11pt,afterskip=6pt,aftername=\quad},
+subsection={format=\raggedright\bfseries\zihao{4},beforeskip=9pt,afterskip=5pt,aftername=\quad}}
+\setcounter{tocdepth}{2}
+\newcommand{\tagp}[1]{\par\noindent\textbf{#1}\quad}
+\newcommand{\fn}[1]{{\small\texttt{#1}}}
+\newcommand{\colstart}{\par\noindent\begin{minipage}[t]{.487\linewidth}\vspace{0pt}\setlength{\parindent}{2em}\setlength{\parskip}{1.5pt}}
+\newcommand{\colnext}{\end{minipage}\hfill\begin{minipage}[t]{.487\linewidth}\vspace{0pt}\setlength{\parindent}{2em}\setlength{\parskip}{1.5pt}}
+\newcommand{\colend}{\end{minipage}\par}
+\newcommand{\leg}[1]{\par{\centering\small #1\par}\vspace{3pt}}
+\newcommand{\photo}[2]{\begin{minipage}[t]{.493\linewidth}\centering\includegraphics[width=\linewidth]{#1.png}\par{\small #2}\end{minipage}}
+\newcommand{\duo}[4]{\par\noindent\photo{#1}{#2}\hfill\photo{#3}{#4}\par}
+\newcommand{\four}[4]{\par\noindent\includegraphics[width=.244\linewidth]{#1.png}\hfill\includegraphics[width=.244\linewidth]{#2.png}\hfill\includegraphics[width=.244\linewidth]{#3.png}\hfill\includegraphics[width=.244\linewidth]{#4.png}\par}
+\newcommand{\Student}{王雅枫}
+\newcommand{\NumberID}{2412832}
+\newcommand{\flowDir}{data}
+\newcommand{\flowAppendix}{A}
 \begin{document}
-\noindent{\color{blue}\sffamily A2\quad / \quad LAGRANGIAN FLUID SIMULATION}\par
-\noindent{\Huge\bfseries\color{ink}二维与三维粒子流体模拟}\par
-\noindent{\large 密度约束、运动边界与屏幕空间水面重建}\par
-\medskip
-\triplet{3dam5}{0}{224}{448}
-\legendline{图 1\quad 三维水柱从静止释放，到达右壁后向上翻卷。自左向右为 0、0.35、0.70 s。}
-\bigskip
-\section{实验问题与主要结果}
-同一套粒子约束能否同时描述平面溃坝和体积流动？实验采用基于位置的流体方法（Position Based Fluids，PBF），用粒子在平面或空间中的实际坐标表示自由表面。在三维场景中，水柱两侧留有空隙，粒子可以沿横向扩展，也可以绕运动球体流动。
-
-实验记录了六组各 960 步的轨迹。无障碍物时，将每步密度投影由 3 次增加到 5 次，二维平均正密度偏差从 $0.3089\%$ 降至 $0.1793\%$，三维从 $0.0360\%$ 降至 $0.0199\%$。带运动圆盘的二维实验中，单粒子瞬时偏差最高达 $12.74\%$，说明撞击区仍存在局部压缩。
-
-\subsection{课程框架与实现范围}
-基线为课程框架 \code{fluid-sim-comment}（\code{e44d5693}）。沿用框架 的粒子结构、流体块创建、空间分块和排序方法。在两个拉格朗日模块的 \code{Solver::solve()} 中接入同一个按维度实例化的求解器。课程给出的欧拉烟雾模块不参与本实验。
-
-\begin{center}\small
-\begin{tabular}{@{}lp{10.1cm}@{}}
-\toprule
-实现文件 & 职责\\\midrule
-\code{a2/Scene.h} & 统一容器尺度、初值、时间步及粒子间距。\\
-\code{a2/Pbf.h} & 邻域配对、密度约束、边界投影和速度平滑。\\
-\code{a2/Surface.h} & 粒子投影、深度滤波、法线估计和水体着色。\\
-\code{ui/src/InspectorView.cpp} & 交互控制、二维与三维切换、误差显示。\\
-\code{a2/Experiments.cpp} & 数值检查、逐步 CSV 记录、图像和动画帧导出。\\
-\bottomrule
-\end{tabular}
-\end{center}
-\legendline{路径相对 \code{code/}。所有实验图像均来自本程序运行，图 1 使用默认五次投影。}
-
-\newpage
-\section{粒子求解器}
-\subsection{预测与邻域搜索}
-在边长为 1 m 的封闭方箱内，二维以 $y$ 轴向上，三维以 $z$ 轴向上。重力加速度大小为 $9.8\,\mathrm{m/s^2}$。设粒子间距为 $d$，支撑半径 $h=2d$，步长 $\Delta t=1/640$ s。每步先保存原坐标，再用半隐式欧拉法预测：
-\[
- \mathbf{x}_i^*=\Pi\bigl(\mathbf{x}_i^n+
- \Delta t(\mathbf{v}_i^n+\Delta t\,\mathbf g)\bigr).
-\]
-$\Pi$ 表示几何边界投影。每次修正后粒子可能跨越网格线，因而在下一轮重新计算块编号，调用框架的 \code{updateBlockInfo()} 按块排序。原坐标随粒子一起移动，避免排序破坏速度回算。分块边长不小于 $h$，二维遍历邻近 9 块，三维遍历 27 块。只保留 $j>i$ 且距离小于 $h$ 的粒子对。每轮排序耗时为 $O(N\log N)$，另需遍历候选粒子对和初始化分块表。
-
-\subsection{离散核与单边密度约束}
-用规则晶格的核权重和标定静止密度。令 $\mathbf r_{ij}=\mathbf x_i-\mathbf x_j$，$[a]_+=\max(a,0)$，包括自贡献在内的密度比为
-\[
- R_i=\rho_i/\rho_0=\sum_j w_{ij},\qquad
- w_{ij}=k_D [1-\|\mathbf r_{ij}\|^2/h^2]_+^3,\qquad
- C_i=[R_i-1]_+ .
-\]
-以二维为例，中心粒子贡献 1，四个轴向邻居各贡献 $(3/4)^3$，四个对角邻居各贡献 $(1/2)^3$，总和为 3.1875。三维同理得 5.15625。取各自的倒数作为 $k_D$，令内部静止晶格满足 $R_i=1$。自由表面邻居缺失时仅抑制过密，避免强制将表面粒子向内拉拢。
-
-\subsection{约束投影与速度更新}
-对支撑域内的粒子对，记 $\mathbf g_{ij}=-6k_D(1-\|\mathbf r_{ij}\|^2/h^2)^2\mathbf r_{ij}/h^2$。根据同一轮的粒子位置计算全部乘子，再统一施加修正：
-\[
- \lambda_i=\frac{-C_i}{\|\sum_{j\ne i}\mathbf g_{ij}\|^2+
- \sum_{j\ne i}\|\mathbf g_{ij}\|^2+0.01/d^2},\qquad
- \Delta\mathbf x_i=\sum_{j\ne i}(\lambda_i+\lambda_j)\mathbf g_{ij}.
-\]
-距离小于 $0.82d$ 时，沿分离方向附加相当于距离缺口 $22\%$ 的成对修正。将合成位移乘以松弛系数 0.65，单轮最大位移限制为 $0.25d$，随后重新投影边界。最后一轮重建邻域，按最终位置差回算速度，并同时计算邻居速度平滑量：
-\[
- \mathbf u_i=(\mathbf x_i^{n+1}-\mathbf x_i^n)/\Delta t,\qquad
- \mathbf v_i^{n+1}=\mathbf u_i+0.045\sum_j w_{ij}(\mathbf u_j-\mathbf u_i).
-\]
-平滑用于衰减粒子尺度的速度噪声。系数为数值参数，未按真实水的运动黏度标定。
-
-\newpage
-\begingroup
-\linespread{1.16}\selectfont
-\setlength{\parskip}{1pt}
-\section{无障碍物溃坝}
-\begin{center}\small
-\begin{tabular}{@{}lrrrr@{}}
-\toprule
-场景 & 间距 $d$（m） & 初始排列 & 粒子数 & 初始质心高度（m）\\\midrule
-二维 & $1/72$ & $24\times57$ & 1\,368 & 0.3958\\
-三维 & $1/32$ & $10\times26\times25$ & 6\,500 & 0.3906\\
-\bottomrule
-\end{tabular}
-\end{center}
-水柱初始静止，靠左贴底，三维沿 $y$ 轴两侧各留 $3d$。粒子置于格心以保证初值可复现。
-
-\triplet{2dam5}{128}{224}{320}
-\legendline{图 2\quad 二维速度场，依次为 0.20、0.35、0.50 s。深蓝、青色和黄色分别对应约 0、3、5 m/s 及以上。}
-\medskip
-\triplet{3dam5}{128}{320}{960}
-\legendline{图 3\quad 三维表面，依次为 0.20、0.50、1.50 s。水体颜色由厚度与光照共同决定。}
-
-\subsection{流动前缘与回落}
-定义前缘为最右粒子中心的横坐标。二维前缘在 0.311 s 首次越过 $x=0.98$ m。此时底部流动受右壁阻挡，粒子转而沿壁向上运动。质心高度由 0.35 s 时的 0.147 m 回升到 0.70 s 时的 0.231 m。图 2 右侧可以看到上冲水舌以及顶部少量分离粒子。
-
-三维前缘在 0.361 s 达到同一阈值。图 3 中水柱向两侧铺开，撞壁后形成弧形水缘。到 1.50 s，质心高度降至 0.087 m，表面仍有起伏。两组初始填充比例和分辨率不同，不能把到达时间差完全归因于维度。
-
-\subsection{边界与守恒检查}
-盒壁将粒子中心约束在 $[d/2,1-d/2]^D$ 内，清除朝外的法向速度。两组等质量粒子的数量恒定，离散总质量守恒。壁面和速度平滑均会耗散能量。
-
-\newpage
-\section{运动障碍物与表面重建}
-\subsection{给定轨迹的圆盘和球体}
-加入半径 $R=0.123$ m 的运动固体。其中心高度为 0.217 m，水平位置为 $x_c(t)=0.5+0.26\cos(7t)$ m，三维的 $y_c=0.5$ m。若预测位置与固体中心的距离不足 $R+d/2$，则将其沿局部法向推至接触面：
-\[
- \mathbf x_i\gets\mathbf c+(R+d/2)
- \frac{\mathbf x_i-\mathbf c}{\|\mathbf x_i-\mathbf c\|}.
-\]
-若恰好位于中心，使用竖直向上的备用法线。每轮密度迭代后再次检查接触。固体通过移动边界对粒子做功，其轨迹不受流体反作用力影响，属于单向耦合。
-
-\triplet{2ball5}{128}{224}{448}
-\legendline{图 4\quad 二维圆盘在 0.20、0.35、0.70 s 的位置和分流效果。}
-\smallskip
-\triplet{3ball5}{128}{320}{960}
-\legendline{图 5\quad 三维运动球体在 0.20、0.50、1.50 s 的遮挡和绕流效果。}
-
-在 0.35 s，二维水体被圆盘分成上下两股，质心高度为 0.258 m，比无圆盘时高约 0.111 m。三维在相同时刻的质心高度仅增加 0.008 m。图 5 中可见粒子在球体侧面通过，二维只能沿上下间隙流动。两种维度的初始条件也有所不同。
-
-\subsection{从离散粒子得到水面}
-三维渲染采用正交投影。将每个粒子投影为半径 $0.92d$ 的球面片，保留每个像素朝向相机的最近深度，并累加归一化半弦长作为厚度近似。横纵两遍深度滤波重复两轮，跳过背景和深度差超过 $3d$ 的样本，缓解相邻球冠的锯齿。由深度差分估计法线，按厚度对红、绿、蓝通道分别做指数衰减，再叠加视角相关的菲涅耳近似与高光。
-
-橙色球体有独立深度缓存，前景遮挡和透过液体的颜色分别处理。该近似没有追踪折射光线，厚度也未扣除球体之后的水层。稀疏飞滴附近仍可辨认球形轮廓。
-
-\newpage
-\endgroup
-\section{数值验证与误差分析}
-\subsection{约束迭代次数对压缩的影响}
-每步按最终位置重算 $C_i^n$。定义
-$\bar C=(NT)^{-1}\sum_{n=1}^{T}\sum_i C_i^n$ 和
-$C_{\max}=\max_{n,i} C_i^n$，其中 $T=960$。平均值包含自由表面和分离粒子，欠密部分记为零。这两个量只反映过度压缩，不能衡量体积误差的全部来源。
-\begin{center}\small
-\begin{tabular}{@{}lrrrrr@{}}
-\toprule
-场景 & 迭代 & 平均偏差 & 峰值偏差 & 最高速（m/s）& 末态质心高（m）\\\midrule
-二维溃坝 &3&0.3089\%&14.72\%&7.43&0.1499\\
-二维溃坝 &5&0.1793\%&7.76\%&6.42&0.1510\\
-二维圆盘 &5&0.1983\%&12.74\%&8.58&0.1670\\\midrule
-三维溃坝 &3&0.0360\%&4.89\%&6.32&0.0869\\
-三维溃坝 &5&0.0199\%&3.56\%&6.20&0.0870\\
-三维球体 &5&0.0210\%&3.08\%&6.48&0.0878\\
-\bottomrule
-\end{tabular}
-\end{center}
-\begin{center}
-\begin{tikzpicture}
-\begin{axis}[width=.96\linewidth,height=5.9cm,xmin=0,xmax=1.5,ymin=0,ymax=.42,
-xlabel={模拟时间（s）},ylabel={质心高度（m）},grid=major,grid style={gray!18},
-legend style={font=\small,draw=none,fill=none},legend columns=2,
-tick label style={font=\small},no markers]
-\addplot[blue,thick] table[col sep=comma,x=time,y=height]{data/2dam5.csv};
-\addplot[amber,thick] table[col sep=comma,x=time,y=height]{data/2ball5.csv};
-\addplot[blue,thick,dashed] table[col sep=comma,x=time,y=height]{data/3dam5.csv};
-\addplot[amber,thick,dashed] table[col sep=comma,x=time,y=height]{data/3ball5.csv};
-\legend{二维溃坝,二维圆盘,三维溃坝,三维球体}
-\end{axis}
-\end{tikzpicture}
-\end{center}
-\legendline{图 6\quad 五轮投影下的质心高度，直接读取四份逐步 CSV。曲线的初始点为释放前状态。}
-
-将迭代次数从 3 提高到 5 后，二维和三维溃坝平均正偏差分别降低约 $42\%$ 和 $45\%$。二维峰值出现在 0.338 s，接近水舌首次冲击右壁的时刻。三维运动球体组的均值略高于对照组，峰值却较低，说明局部极值和全局均值应分别比较。增加迭代的代价是每步多两次分块重建和约束求解。
-
-\subsection{自动化测试与适用范围}
-两种维度分别用单粒子自由落体检查重力方向与时间积分。前 20 步竖直位置与半隐式欧拉离散解 $0.5-9.8\,\Delta t^2\cdot210$ 的绝对偏差均在 $2\times10^{-5}$ m 内。六组长程实验逐步检查粒子数、密度、速度、块编号和边界，运动场景额外检查球面间隙，几何容差为 $10^{-5}$ m。六组均通过。测试覆盖给定初值和时长，未验证任意参数下的长期稳定性。
-
-\newpage
-\section{复现实验}
-在 Windows x64 的 Visual Studio 开发人员 PowerShell 中，进入 A2 目录，执行以下命令。本次验证使用 MSVC 19.51、Ninja 和 Release 配置。
-\begin{verbatim}
-cmake -S code -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build --parallel 8
-ctest --test-dir build --output-on-failure
-.\build\FluidSimulationSystem.exe
-\end{verbatim}
-默认进入三维溃坝。在 Inspector 选择 Lagrangian 2d 或 Lagrangian 3d，点击 Continue 启动。勾选 Moving obstacle 会重置实验。Substeps 控制每次绘图前推进的步数。Particle view 切换到速度着色。交互速度取决于计算机性能，应以窗口中的模拟时间为准。
-
-在空目录中执行 \code{FluidSimulationSystem.exe --export} 可重新生成六份数据表和 28 张结果图。文件名首位表示维度，\code{dam} 或 \code{ball} 表示场景，末位为迭代次数。图片名附带步号。将生成文件放入 \code{report/data/} 后，在 \code{report/} 下用 XeLaTeX 编译 \code{main.tex}。另附的 \code{demo.gif} 将实验保存的 121 帧按每帧 50 ms 播放，速度约为物理时间的四分之一。
-
-\section{生成式人工智能使用说明}
-本实验使用 OpenAI Codex 辅助完成方案设计、核心代码实现、测试、图像导出与报告撰写。以下按实际操作说明参与范围、目的和结果。
-
-\textbf{框架分析与代码生成。} 输入课程要求、仓库位置和 A2 分工，要求在课堂框架内完成模拟及报告。Codex 读取粒子结构、初始化代码、空间分块和空白求解接口，生成两套求解入口及共享的 \code{Pbf::step}、\code{neighbors}、边界投影和速度平滑代码。目的在于统一两个维度的计算步骤，减少重复实现。框架中的 GLM 用于数学运算，GLFW、GLAD、ImGui 和 stb 用于窗口、显示及文件输出，未调用外部流体求解器。
-
-\textbf{调试与复验。} Codex 在本机编译并运行自由落体、溃坝和运动固体实验。早期二维圆盘实验中出现约 184 m/s 的异常速度。随后将步长减半，提高圆盘中心，限制单轮修正距离，并加入异常速度检查。调试期间发现增量编译未重建部分目标文件，补充了头文件依赖。上述调整一并应用，未对每项调整单独归因。最终在团队目录独立构建，重新运行测试和完整导出。
-
-\textbf{可视化与报告。} Codex 编写 \code{Surface::draw} 和界面代码，调用程序输出 PNG 和 CSV，用 Python 汇总数据并把程序输出帧编码为 GIF，生成本报告的文字、公式、表格及排版。最终将显示和控制逻辑接入课程的 SceneView 与 InspectorView，移除独立演示入口。图 1 至图 5 使用数值模拟结果，图 6 使用日志绘制。报告没有使用生成式图像充当实验截图。
-
-\medskip
-\legendline{方法背景：M. Macklin 与 M. Müller，Position Based Fluids，ACM Transactions on Graphics，32(4)，2013。框架来源：课程提供的 Fluid Simulation System，版本 \code{e44d5693}。}
+\hypersetup{pageanchor=false}
+\begin{titlepage}
+\AddToHookNext{shipout/foreground}{%
+  \begingroup
+  \setlength{\unitlength}{1bp}%
+  \CJKfontspec{KaiTi}\fontspec{Latin Modern Roman}%
+  \put(297.64,-210){\makebox[0pt]{\includegraphics[width=134mm]{nankai.png}}}%
+  \fontsize{22bp}{36bp}\selectfont
+  \put(297.64,-318){\makebox[0pt]{计算机学院}}%
+  \put(297.64,-354.5){\makebox[0pt]{计算机图形学大作业报告}}%
+  \fontsize{26bp}{40bp}\selectfont
+  \put(297.64,-445){\makebox[0pt]{二维与三维粒子流体模拟}}%
+  \fontsize{18bp}{33bp}\selectfont
+  \put(297.64,-562){\makebox[0pt]{姓名：\Student\enspace\&\enspace 李子谦}}%
+  \put(297.64,-594.5){\makebox[0pt]{学号：\NumberID\enspace\&\enspace 2412819}}%
+  \put(297.64,-627){\makebox[0pt]{专业：计算机科学与技术}}%
+  \fontsize{14bp}{22bp}\selectfont
+  \put(297.64,-759){\makebox[0pt]{2026 年 12 月 26 日}}%
+  \endgroup}
+\null
+\end{titlepage}
+\hypersetup{pageanchor=true}
+\pagenumbering{arabic}
+\thispagestyle{empty}
+\input{abstract-a2}
+\vspace{3mm}
+{\setlength{\parskip}{0pt}\renewcommand{\contentsname}{目录}\tableofcontents}
+\clearpage
+\input{a2}
+\running{流体实验小结与参考文献}
+\renewcommand{\refname}{参考文献}
+\phantomsection\addcontentsline{toc}{section}{参考文献}
+\begin{thebibliography}{9}\small\linespread{1.12}\selectfont\setlength{\itemsep}{1pt}
+\bibitem{dielectric} Matt Pharr, Wenzel Jakob, and Greg Humphreys.
+\href{https://pbr-book.org/4ed/Reflection_Models/Dielectric_BSDF}{Dielectric BSDF}.
+In \textit{Physically Based Rendering: From Theory to Implementation}, 4th ed., Section 9.5. MIT Press, 2023.
+\bibitem{pbf} Miles Macklin and Matthias M\"uller.
+\href{https://blog.mmacklin.com/position-based-fluids/}{Position Based Fluids}.
+\textit{ACM Transactions on Graphics}, 32(4), 2013.
+\bibitem{zhu} Yongning Zhu and Robert Bridson.
+\href{https://www.cs.ubc.ca/~rbridson/docs/zhu-siggraph05-sandfluid.pdf}{Animating Sand as a Fluid}.
+\textit{ACM Transactions on Graphics}, 24(3), 2005.
+\bibitem{filter} Nghia Truong and Cem Yuksel.
+\href{https://ttnghia.github.io/posts/narrow-range-filter/}{A Narrow-Range Filter for Screen-Space Fluid Rendering}. 2018.
+\end{thebibliography}
+\clearpage
+\input{appendix-a2}
+\label{lastpage}
 \end{document}

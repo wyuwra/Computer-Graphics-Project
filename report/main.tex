@@ -40,6 +40,12 @@ subsection={format=\raggedright\bfseries\zihao{4},beforeskip=9pt,afterskip=5pt,a
 \newcommand{\four}[4]{\par\noindent\includegraphics[width=.244\linewidth]{#1.png}\hfill\includegraphics[width=.244\linewidth]{#2.png}\hfill\includegraphics[width=.244\linewidth]{#3.png}\hfill\includegraphics[width=.244\linewidth]{#4.png}\par}
 \newcommand{\Student}{王雅枫}
 \newcommand{\NumberID}{2412832}
+\newcommand{\flowDir}{figures}
+\newcommand{\flowAppendix}{C}
+\newcommand{\parttitle}[3]{%
+  \running{#2}\phantomsection\addcontentsline{toc}{section}{#1　#2}%
+  \begin{center}{\bfseries\zihao{-2}#1\quad #2\par}\medskip #3\end{center}
+  \vspace{5mm}}
 \begin{document}
 \hypersetup{pageanchor=false}
 \begin{titlepage}
@@ -64,54 +70,27 @@ subsection={format=\raggedright\bfseries\zihao{4},beforeskip=9pt,afterskip=5pt,a
 \end{titlepage}
 \hypersetup{pageanchor=true}
 \pagenumbering{arabic}
-\thispagestyle{empty}
-{\centering\zihao{4}摘要\par}
-\vspace{3mm}
-\begingroup
-\setlength{\parindent}{2em}
-\setlength{\parskip}{0pt}
-透过玻璃球观察山景时，远处的山脊会在球内倒置。透过溃坝后翻卷的水面观察水槽底部时，原本笔直的砖缝也会弯曲。两者的折射方向均取决于界面法线。玻璃球的法线可由球心和交点直接算出，水面的法线则要从每一时刻的粒子位置重建。
-
-第一部分研究玻璃球的成像、聚光与采样。基于 NRenderer 框架，用高动态范围环境贴图提供入射光，采用菲涅尔方程和三波段色散模型计算反射、折射与彩边，并以光子映射估计桌面焦散。阿贝数由 60 降至 15 时，红、蓝通道的边缘间距由 0.67 增至 2.62 像素。对于微粗糙玻璃球，每像素平均采样 64 次时，自适应 Halton 相较于普通 Halton 将亮斑区域和全图的均方根误差分别降低了 $11.5\%$ 和 $4.6\%$。
-
-第二部分在课程流体框架中模拟二维和三维水柱溃坝。用位置约束控制局部压缩，再从粒子邻域重建隐式曲面，追踪光线进入和离开水体的位置。无障碍物时，每步投影由三次增加到五次，二维和三维的平均正密度偏差分别降低约 $42\%$ 和 $45\%$。加入运动圆盘后，二维水流在圆盘上下分开。三维水流还可以绕过球体两侧，水下砖缝的形变随表面起伏而改变。
-
-\par\medskip\noindent\textbf{关键词：}光线追踪，采样优化，位置约束，流体模拟，隐式曲面\par
-\medskip
-\par\noindent\begin{minipage}[c]{.49\linewidth}\centering
-\includegraphics[width=\linewidth]{final_autumn_crossing.png}\par{\small （a）玻璃球的环境成像}
-\end{minipage}\hfill\begin{minipage}[c]{.49\linewidth}\centering
-\includegraphics[width=\linewidth,trim=0 38bp 0 60bp,clip]{3dam5_320.png}\par{\small （b）水柱撞壁时的自由表面}
-\end{minipage}
-\par\bigskip
-\noindent\textbf{分工}\quad 王雅枫（2412832）负责 A1 光线追踪，李子谦（2412819）负责 A2 流体模拟。两部分均在课程提供的框架上完成，人工智能辅助过程见附录 A 和附录 C。\par
-\noindent\textbf{项目代码}\quad\href{https://github.com/wyuwra/Computer-Graphics-Project}{\texttt{github.com/wyuwra/Computer-Graphics-Project}}\par
-\endgroup
-\clearpage
 \running{计算机图形学}
 {\setlength{\parskip}{0pt}\linespread{1.08}\selectfont\renewcommand{\contentsname}{目录}\tableofcontents}
 \clearpage
-
-\running{玻璃球的光线追踪与采样优化}
-\phantomsection\addcontentsline{toc}{section}{A1　玻璃球的光线追踪与采样优化}
-\input{a1}
-\running{二维与三维粒子流体模拟}
-\phantomsection\addcontentsline{toc}{section}{A2　二维与三维粒子流体模拟}
-\input{a2}
+\parttitle{A1}{玻璃球的光线追踪与采样优化}{王雅枫\quad 2412832}
+\input{abstract-a1}
+\vfill
+{\centering\includegraphics[width=.84\linewidth]{final_autumn_crossing.png}\par
+\small 秋林环境中的玻璃球成像与桌面焦散\par}
+\vfill
 \clearpage
-\running{总结与参考文献}
-\section{总结}
-\colstart
-玻璃球和水体的折射实验都需要知道光从哪里进入介质、在哪里离开。对球面，这两个交点由光线与球的解析交点给出。折射率改变时，球内倒像的大小随之变化。折射率还随波长变化时，原本重合的条纹边界会分开。
-
-对水面，这两个交点随时间变化。图 7.1 的初版渲染只知道光线首先遇到的水面。重建三维标量场后，可以在水中换方向查找出射点，并判断光线先碰到球、槽底还是另一处水面。对新旧方法的比较固定了粒子轨迹，因此可以单独观察这一步对成像的影响。
-
-\colnext
-\tagp{计算预算}两部分实验都需要决定把计算量花在哪里。玻璃球采样实验中，每像素只有 16 个样本时，预采样开销使自适应方法失去优势。流体实验中，从三轮增加到五轮投影，二维平均压缩量下降约四成，而前缘首次到达右壁附近的时间均为第 199 步。增加迭代对局部压缩的影响比对这一到达时间的影响更明显。
-
-\tagp{尚未解决的问题}水面上的焦散只跟踪第一次折射。若将图 3.1 的两界面光路用于图 8.3 的悬空水舌，需继续求出水面的出射点，处理全反射和固体遮挡，再将真正到达底面的光线计入亮度估计。
-\colend
-\bigskip
+\input{a1}
+\parttitle{A2}{二维与三维粒子流体模拟}{李子谦\quad 2412819}
+\input{abstract-a2}
+\vfill
+\duo{2ball5_224}{二维圆盘两侧的流向}{3ball5_224}{三维球体周围的自由表面}
+\leg{两幅图均取自水柱释放后 0.35 s。}
+\vfill
+\clearpage
+\setcounter{table}{1}% A1 uses a manually captioned Table 1.
+\input{a2}
+\running{流体实验小结与参考文献}
 \renewcommand{\refname}{参考文献}
 \phantomsection\addcontentsline{toc}{section}{参考文献}
 \begin{thebibliography}{9}\small\linespread{1.12}\selectfont\setlength{\itemsep}{1pt}
@@ -140,8 +119,7 @@ In \textit{Physically Based Rendering: From Theory to Implementation}, 4th ed., 
 \href{https://ttnghia.github.io/posts/narrow-range-filter/}{A Narrow-Range Filter for Screen-Space Fluid Rendering}. 2018.
 \end{thebibliography}
 \clearpage
-
-\running{参考文献与附录}
+\running{附录}
 \section*{附录 A\quad A1 的 AI 使用说明}
 \addcontentsline{toc}{section}{A　A1 的 AI 使用说明}
 \subsection*{A.1\quad 初版代码与工作分工}
