@@ -2,7 +2,7 @@
 
 ## 编译与运行
 
-使用 Windows x64、Visual Studio 2022 的“使用 C++ 的桌面开发”工作负载、CMake 与 Ninja。在 VS 2022 的 x64 开发人员 PowerShell 中进入本文件所在的 A1 目录，执行下列命令。运行图形界面无需 Python。
+使用 Windows x64、Visual Studio 的“使用 C++ 的桌面开发”工作负载、CMake 与 Ninja。在 x64 开发人员 PowerShell 中进入 A1 目录，执行下列命令。原实验使用 VS 2022，复核时也在 VS 2026 上完成构建和光追测试。运行图形界面无需 Python。
 
 ~~~powershell
 cmake -S code -B code/out/build/release -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -18,8 +18,8 @@ ctest --test-dir code/out/build/release -R RayTracing --output-on-failure
 - code/components/ray_tracing/tools 包含光线追踪、场景、焦散网格、环境贴图、命令行与实验脚本。
 - code/components/ray_tracing/src/StudyAdapter.cpp 将渲染器注册进课程框架。code/app/src/ui/views/SceneView.cpp 管理界面选项。
 - resource/ray_tracing 保存环境贴图与自动测试场景。ray_cast 提供共用的求交与材质实现。
-- 本地提交包另附 A1.pdf 和 data 目录。图 4.1 对应 Glass Steps，图 4.2 对应 IOR Test，图 4.3 对应 Dispersion Test，图 4.4 对应 Glass Sampling，图 4.5 对应 HDR Glass Orb。
-- data 中的 runs.csv、summary.csv、edges.csv 分别记录 120 次实验、各档统计与色散边缘位置。heat_64.png 为种子 0 的分布示例。表 1 采用种子 1 至 5，耗时随机器负载变化。
+- [A1 报告](report/main.pdf) 的图 4.1 至 4.4 依次对应 Glass Steps、IOR Test、Dispersion Test 和 Glass Sampling。图 4.5 是采样误差收敛曲线，图 4.6 对应 HDR Glass Orb。
+- [色散边缘数据](report/data/edges.csv) 中 abbe 为 0 表示关闭色散。[64 SPP 逐轮数据](report/data/detail64.csv) 给出两种 Halton 方法在种子 1 至 5 的全图 RMSE、亮斑局部 RMSE 和局部平均 SPP。图 4.4 的采样示意图使用种子 0，未参与五轮统计。
 
 ## NRenderer 图形界面
 
@@ -50,13 +50,16 @@ ctest --test-dir code/out/build/release -R RayTracing --output-on-failure
 .\CeladonStudy.exe sample.ppm 480 64 10 16 qmc sampling hdr/winter_lake_01.hdr 19 1.47 0.15 1.51 1
 ~~~
 
-在 A1/code 下运行以下命令复现报告数据，依赖 NumPy 和 Pillow。采样实验按 8 档预算、3 种策略和种子 1 至 5 运行，输出位于 out/glass_validation。脚本优先读取提交包 data/reference.png，其次查找本地报告的参考图。两者均缺失时自动渲染独立的 4096 SPP 参考图。
+在 A1/code 下运行以下命令复现报告数据，依赖 NumPy 和 Pillow。采样实验按 8 档预算、3 种策略和种子 1 至 5 运行，输出位于 out/glass_validation。脚本优先读取 A1/report/figures/reference.png。若没有可用的参考图，会自动渲染独立的 4096 SPP 参考图。
 
 ~~~powershell
 python components/ray_tracing/tools/glass_validation.py optics
+python components/ray_tracing/tools/glass_validation.py detail64
 python components/ray_tracing/tools/glass_validation.py sampling
 python components/ray_tracing/tools/glass_validation.py check
 ~~~
+
+只核对图 4.2、4.3 和正文的 64 SPP 结果时，运行前两条即可。detail64 从左上角坐标 (236, 193) 起截取 96 × 58 像素，先对每个种子计算 RMSE，再对五轮取均值。sampling 运行完整的 120 次采样实验并生成 runs.csv 和 summary.csv。check 使用之前生成的图像复核统计量。不同机器上的耗时会有变化。
 
 ## 材质递进与光学对照
 

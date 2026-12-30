@@ -68,6 +68,10 @@ target_include_directories(${PROJECT_NAME} PRIVATE "./app/include")
 # Google Test
 enable_testing()
 if(EXISTS "${PROJECT_SOURCE_DIR}/test/CMakeLists.txt")
+    # The bundled GoogleTest still declares CMake 2.6 compatibility.
+    if(CMAKE_VERSION VERSION_GREATER_EQUAL 4.0 AND NOT DEFINED CMAKE_POLICY_VERSION_MINIMUM)
+        set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
+    endif()
     add_subdirectory("${DEPENDENCES_DIR}/gtest")
     add_subdirectory(test)
 endif()

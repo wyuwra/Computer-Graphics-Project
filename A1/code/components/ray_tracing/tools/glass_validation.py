@@ -7,7 +7,7 @@ from PIL import Image
 
 EXE = Path("out/build/release/CeladonStudy.exe").resolve()
 OUT = Path("out/glass_validation").resolve()
-REFERENCE = Path("../output/pdf/A1_report/figures/reference.png").resolve()
+REFERENCE = Path("../report/figures/reference.png").resolve()
 MODES = ["fixed", "qmc", "adaptive"]
 SEEDS = range(1, 6)
 SPP = (16, 48, 56, 64, 80, 96, 256, 512)
@@ -77,7 +77,7 @@ def measure():
 
 def reference():
     # A code-only checkout can generate the same independent legacy reference.
-    for path in (Path("../data/reference.png"), REFERENCE, OUT/"reference.png"):
+    for path in (REFERENCE, Path("../data/reference.png"), OUT/"reference.png"):
         if path.exists():
             result = np.asarray(Image.open(path), dtype=float)
             if result.shape != (288, 480, 3):
@@ -85,6 +85,30 @@ def reference():
             return result
     return trace("reference",480,4096,"legacy","sampling","hdr/winter_lake_01.hdr",
                  19,1.47,.15,1.51)[0]
+
+
+def detail64():
+    """Reproduce the two 64 SPP measurements in Fig. 4.4 without a full sweep."""
+    ref = reference()
+    roi = np.s_[193:251, 236:332]  # top-left (236, 193), 96 x 58
+    rows = []
+    for mode in ("qmc", "adaptive"):
+        for seed in SEEDS:
+            name = f"detail_{mode}_64_s{seed}"
+            pixels, _ = trace(name, 480, 64, mode, "sampling", "hdr/winter_lake_01.hdr",
+                              19, 1.47, .15, 1.51, seed)
+            squared = (pixels - ref)**2
+            local_spp = 64.
+            if mode == "adaptive":
+                with Image.open(OUT / (name + ".counts.pgm")) as image:
+                    counts = np.asarray(image)
+                assert counts.shape == ref.shape[:2] and counts.sum() == 480*288*64
+                local_spp = counts[roi].mean()
+            rows.append(dict(mode=mode, seed=seed, rmse=np.sqrt(squared.mean()),
+                             local_rmse=np.sqrt(squared[roi].mean()), local_spp=local_spp))
+        print(mode, {key: mean(float(r[key]) for r in rows if r["mode"] == mode)
+                     for key in ("rmse", "local_rmse", "local_spp")})
+    save_csv(OUT / "detail64.csv", rows)
 
 
 def check_runs():
@@ -145,7 +169,8 @@ def summary():
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("task",choices=["sampling","optics","summary","measure","check"])
-    OUT.mkdir(exist_ok=True,parents=True)
-    task = ap.parse_args().task
-    {"measure":measure,"check":check_runs,"sampling":sampling,"optics":optics,"summary":summary}[task]()
+    tasks = {"measure": measure, "check": check_runs, "sampling": sampling,
+             "optics": optics, "summary": summary, "detail64": detail64}
+    ap.add_argument("task", choices=tasks)
+    OUT.mkdir(exist_ok=True, parents=True)
+    tasks[ap.parse_args().task]()

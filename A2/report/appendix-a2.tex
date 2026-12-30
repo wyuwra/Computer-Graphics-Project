@@ -21,4 +21,8 @@ cmake --build build --parallel 8
 ctest --test-dir build --output-on-failure
 .\build\FluidSimulationSystem.exe --export
 \end{verbatim}
-省略 \fn{--export} 打开原框架。在 Inspector 选择 Lagrangian 2d 或 Lagrangian 3d，勾选 Moving obstacle 后点击 Continue。导出命令在当前目录写出六份 CSV 和结果图。文件名首位为维度，dam 和 ball 区分场景，末位为迭代次数。图 \ref{flow:results}.1 从 \fn{\flowDir} 中读取日志，表 \ref{flow:stats} 统计时跳过初始行。
+省略 \fn{--export} 打开原框架。在 Inspector 选择 Lagrangian 2d 或 Lagrangian 3d，勾选 Moving obstacle 后点击 Continue。导出命令在当前目录写出六份 CSV 和结果图。文件名首位为维度，dam 和 ball 区分场景，末位为迭代次数。图 \ref{flow:results}.1 从 \fn{\flowDir} 读取日志。两张统计表均跳过初始行。
+
+\tagp{复核圆盘组}在 \fn{2ball5.csv} 中，\fn{front} 首次超过 0.98 的记录为第 187 步。在第 224 步读取 \fn{height}，减去 \fn{2dam5.csv} 同一步的数值，得到 $0.258270-0.147215=0.111055$ m。将 \fn{peak\_compression} 列按数值排序即可复核表 \ref{flow:timing}。该列以比例存储，筛选超过 $5\%$ 的记录时应使用 0.05。
+
+\tagp{检查范围}自动测试在四个五轮投影场景中各推进 256 步，并检查单粒子自由落体。完整导出另含两组三轮投影对照，每组推进 960 步，逐步检查边界间隙、速度与密度。

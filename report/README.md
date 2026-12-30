@@ -19,6 +19,6 @@ xelatex -halt-on-error main.tex
 
 ## 同步内容
 
-- A1 的摘要及正文分别在 abstract-a1.tex 和 a1.tex，取自 A1/report/main.tex。
+- A1 的摘要及正文分别在 abstract-a1.tex 和 a1.tex，取自 A1/report/main.tex。复核色散和 64 SPP 局部误差的原始数据见 [A1/report/data](../A1/report/data)。
 - 修改 A2 时先编辑 A2/report 中的 abstract-a2.tex、a2.tex、appendix-a2.tex，再将这三个文件同步到本目录。图表引用由 LaTeX 随章节编号更新。
 - A2 的图像和日志在独立版的 data 目录及合并版的 figures 目录各保留一份。screen.png 是初版水面重建的对照图，其余流体图可用当前框架的 --export 导出。曲线直接读取 CSV，更新实验后还需核对摘要、正文和表格中的统计值。
