@@ -1,28 +1,7 @@
-\running{附录}
-\section*{附录 \flowAppendix{}\quad A2 的 AI 使用说明与实验复现}
-\phantomsection\addcontentsline{toc}{section}{\flowAppendix{}　A2 的 AI 使用说明与实验复现}
-\subsection*{\flowAppendix.1\quad 分工与 AI 使用情况}
-我（李子谦）负责 A2。老师给出的流体框架已经有二维和三维粒子系统，我请 OpenAI Codex 在这两个模块里实现流体模拟。和队友看过初版效果后，我提出改进水面的真实感。报告沿用 A1 的版式，两部分各自保留摘要和正文。
+\section*{附录 \flowAppendix{}\quad A2 的 AI 使用说明}
+\addcontentsline{toc}{section}{\flowAppendix{}　A2 的 AI 使用说明}
+我（李子谦）先按课程要求，在 OpenAI Codex 的协助下完成了 A2 的初版。初版已经能模拟二维和三维水柱溃坝，也能看到水流绕过运动圆盘和球体的过程。\fn{Pbf::step} 中的密度约束和碰撞处理代码由 Codex 编写。
 
-Codex 参与了算法选择，编写了粒子求解和水面重建的主要代码，在本机编译并运行实验。A2 的摘要、正文和附录由 Codex 根据代码和实验记录起草、修改，图中的水流取自程序实际输出。
+和队友一起看初版效果时，我们觉得水面有些浑浊，透过水面几乎看不清槽底的砖缝。我又请 Codex 改进渲染效果。在 \fn{Water.h} 中改用三维隐式曲面重建水面、沿折射方向计算光程后，砖缝随水面起伏而弯曲的效果就清楚多了。
 
-\subsection*{\flowAppendix.2\quad 实现与调试}
-\tagp{粒子碰撞}两个维度的 \fn{Solver::solve()} 都调用 \fn{Pbf::step}，沿用框架的分块表查找邻居。短时间测试中粒子没有穿过圆盘，延长模拟后却出现了约 184 m/s 的异常速度。只检查粒子位置很难发现这个问题，因为每次碰撞都会把粒子推回固体外，而回算速度时仍会计入这段位移。
-
-为减小单步位移，Codex 把步长从 $1/320$ s 改为 $1/640$ s，限制每轮的位置修正量，同时抬高圆盘，增大盘底与槽底之间的间隙。重新运行 960 步后，圆盘组的最高速率为 8.58 m/s。
-
-\tagp{水面重建}初版水面见图 \ref{flow:surface}.1 中图。针对水下砖缝模糊、飞滴和背景难以区分的问题，Codex 在 \fn{Water.h} 中改用三维隐式曲面\cite{zhu}，沿折射方向求光程，并调整了背景和槽底的明暗。二维图中的箭头由 \fn{Surface.h} 按邻近粒子的速度绘制。这次调整显示效果前后，六组实验导出的数值记录完全相同。
-
-\tagp{图表与分析}Codex 用 \LaTeX{} 读取实验数据并绘制曲线。初稿把 0.35 s 时两组质心的高度差解释为有圆盘时水体回落较慢。核对相邻时间步的数据后发现，有圆盘组的质心此时已经开始回升。正文据此改写了这段分析。
-
-\subsection*{\flowAppendix.3\quad 实验复现}
-实验在 Windows x64 下用 MSVC 19.51 编译，交互窗口使用 OpenGL 3.3。在 Visual Studio 开发人员 PowerShell 中进入 \fn{A2} 目录，执行以下命令。
-\begin{verbatim}
-cmake -S code -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build --parallel 8
-ctest --test-dir build --output-on-failure
-.\build\FluidSimulationSystem.exe --export
-\end{verbatim}
-运行程序时去掉 \fn{--export} 即可进入交互界面。在 Inspector 选择 Lagrangian 2d 或 Lagrangian 3d，勾选 Moving obstacle 后点击 Continue，即可观察水流绕过圆盘或球体的过程。
-
-导出时，程序在当前目录写入六组 CSV 和对应的图片。以二维圆盘实验为例，\fn{2ball5.csv} 中的 \fn{front} 在第 187 步首次超过 0.98。第 224 步的 \fn{height} 为 0.258270 m，同一步无圆盘组 \fn{2dam5.csv} 中的值为 0.147215 m，两者相差约 11.1 cm。表 \ref{flow:timing} 取各文件第 1 至 960 步的 \fn{peak\_compression} 列，按比例 0.05 统计超过 $5\%$ 的步数。
+A2 的实验报告和配图也由 Codex 完成。流体图取自模拟程序的渲染结果，曲线和光路示意图用 \LaTeX{} 绘制。

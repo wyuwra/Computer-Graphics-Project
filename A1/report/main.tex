@@ -39,7 +39,6 @@ subsection={format=\raggedright\bfseries\zihao{4},beforeskip=9pt,afterskip=5pt,a
 \newcommand{\Student}{王雅枫}
 \newcommand{\NumberID}{2412832}
 \begin{document}
-\hypersetup{pageanchor=false}
 \begin{titlepage}
 \AddToHookNext{shipout/foreground}{%
   \begingroup
@@ -60,7 +59,6 @@ subsection={format=\raggedright\bfseries\zihao{4},beforeskip=9pt,afterskip=5pt,a
   \endgroup}
 \null
 \end{titlepage}
-\hypersetup{pageanchor=true}
 \pagenumbering{arabic}
 \thispagestyle{empty}
 {\centering\zihao{4}摘要\par}
@@ -378,7 +376,7 @@ SPP & RMSE & 时间 & RMSE & 时间 & RMSE & 时间\\
 \colstart
 \tagp{低采样次数下的表现}16 SPP 时，普通 Halton 的平均误差为 8.009，低于自适应方法的 8.166。此时预采样占去 3 次，仅余 13 次用于成像，重新分配样本带来的收益尚不足以抵消这部分开销。
 
-\tagp{采样分布}图 4.4(b) 中的高采样区集中在亮斑边缘，路径命中或错过光源时亮度差异较大。全图预算为 64 SPP 时，亮斑区五轮平均分得 94 SPP。与普通 Halton 相比，局部 RMSE 由 9.93 降至 8.79，降幅为 $11.5\%$，高于全图的 $4.6\%$。
+\tagp{采样分布}图 4.4(b) 中的高采样区与亮斑重合。亮斑边缘的路径有时命中光源，有时错过，亮度方差较大。64 SPP 下，该区域五轮平均分得 94 SPP。与普通 Halton 相比，局部 RMSE 由 9.93 降至 8.79，降幅为 $11.5\%$，高于全图的 $4.6\%$。
 \colnext
 \tagp{收敛与耗时}图 4.5 中三条曲线均随采样次数增加而下降。48 至 512 SPP 的七个档位中，自适应方法的平均误差均最低。但在 64 SPP 下，估计方差和分配样本使耗时由 0.884 秒增至 0.960 秒。
 
@@ -459,7 +457,6 @@ In \textit{Physically Based Rendering: From Theory to Implementation}, 4th ed., 
 \end{tabular}\par}
 \clearpage
 \running{附录}
-\begingroup\linespread{1.09}\selectfont
 \subsection*{A.3\quad 使用过程举例}
 \noindent 以下三个例子按实际交流过程整理。引号内为我在开发和审阅报告时提出的问题或修改意见。
 
@@ -482,15 +479,11 @@ In \textit{Physically Based Rendering: From Theory to Implementation}, 4th ed., 
 Codex 根据这些意见用 TikZ 绘制图 3.1，重写摘要，调整方法、实验分析与总结的行文顺序，并使用 \LaTeX{} 完成排版。报告中的玻璃球渲染图均由本地 C++ 程序生成。
 
 \subsection*{A.4\quad 使用效果与结果核对}
-我在审阅采样结果时关注的是降低误差所需的时间。为此，报告分别比较了固定采样次数和固定误差要求下的结果。64 SPP 时，自适应方法误差更小，却多用 0.076 秒。若只要求平均 RMSE 不超过 4.20，自适应方法在 56 SPP 即达标，比普通 Halton 在 64 SPP 达标少用 0.069 秒。
-
-提交前，Codex 修正了 CMake 4 下旧版 GoogleTest 的配置问题和参考图路径，在 \fn{glass\_validation.py} 中增加 \fn{detail64}。复跑五组种子，普通和自适应 Halton 的全图平均 RMSE 分别为 4.048 和 3.860。八张折射率与色散对照图也与报告原图逐像素一致。
+我在审阅采样结果时关注的是降低误差所需的时间。为此，报告分别比较了固定采样次数和固定误差要求下的结果。Codex 使用 \fn{verify.py} 复核原图、统计表和首次达标的档位。64 SPP 下，自适应方法的平均误差低于普通 Halton，耗时却由 0.884 秒增至 0.960 秒。当平均 RMSE 上限取 4.20 时，两者首次达标的档位分别为 56 和 64 SPP。按这两档比较，自适应方法的耗时才降至 0.815 秒。
 
 
 \section*{附录 B\quad 程序与场景素材}\addcontentsline{toc}{section}{B　程序与场景素材}
-在课程框架 \href{https://gitee.com/nankaigraphics/nrenderer-comment}{NRenderer} 中选择 \fn{A1\_PathTracing}。图 4.1、4.2、4.3、4.4、4.6 依次对应 \fn{Glass Steps}、\fn{IOR Test}、\fn{Dispersion Test}、\fn{Glass Sampling} 和 \fn{HDR Glass Orb}。图 4.5 与表 1 使用同一批数据。
-
-在 \fn{A1/code} 下用 Python 运行 \fn{components/ray\_tracing/tools/glass\_validation.py}。参数 \fn{optics} 复核色散，\fn{sampling} 生成表 1 的统计量，\fn{detail64} 单独核对 64 SPP 下的误差。以图像左上角为原点，从 $(236,193)$ 截取 $96\times58$ 像素，逐轮计算局部 RMSE 后取均值。逐轮数据见 \fn{A1/report/data/detail64.csv}。
+本项目基于课程框架 \href{https://gitee.com/nankaigraphics/nrenderer-comment}{NRenderer} 开发。使用 Visual Studio 2022 编译 x64 Release 版本，运行 \fn{NRenderer.exe}，选择 \fn{A1\_PathTracing}。图 4.1、4.2、4.3、4.4 和 4.6 依次对应 \fn{Glass Steps}、\fn{IOR Test}、\fn{Dispersion Test}、\fn{Glass Sampling} 和 \fn{HDR Glass Orb}。图 4.5 由 \fn{convergence.py} 根据表 1 的五轮记录绘制。局部误差取图像左上角为原点，从 $(236,193)$ 截取 $96\times58$ 像素计算。表 1 可用 \fn{glass\_validation.py} 的 \fn{sampling} 选项复现。
 
 环境贴图取自 Poly Haven，采用 CC0 许可。各场景的水平转角与曝光倍率如下。
 \par\vspace{3mm}
@@ -505,7 +498,7 @@ Codex 根据这些意见用 TikZ 绘制图 3.1，重写摘要，调整方法、�
 \href{https://polyhaven.com/a/noordhoek_sunset}{Noordhoek Sunset}&\fn{noordhoek\_sunset.hdr}&$7^\circ$&0.67\\
 \bottomrule
 \end{tabular}\par}
-\endgroup
+\vspace{5mm}
 \label{lastpage}
 \end{document}
 

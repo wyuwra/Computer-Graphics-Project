@@ -19,7 +19,7 @@ ctest --test-dir code/out/build/release -R RayTracing --output-on-failure
 - code/components/ray_tracing/src/StudyAdapter.cpp 将渲染器注册进课程框架。code/app/src/ui/views/SceneView.cpp 管理界面选项。
 - resource/ray_tracing 保存环境贴图与自动测试场景。ray_cast 提供共用的求交与材质实现。
 - [A1 报告](report/main.pdf) 的图 4.1 至 4.4 依次对应 Glass Steps、IOR Test、Dispersion Test 和 Glass Sampling。图 4.5 是采样误差收敛曲线，图 4.6 对应 HDR Glass Orb。
-- [色散边缘数据](report/data/edges.csv) 中 abbe 为 0 表示关闭色散。[64 SPP 逐轮数据](report/data/detail64.csv) 给出两种 Halton 方法在种子 1 至 5 的全图 RMSE、亮斑局部 RMSE 和局部平均 SPP。图 4.4 的采样示意图使用种子 0，未参与五轮统计。
+- [色散边缘数据](validation/edges.csv) 中 abbe 为 0 表示关闭色散。[64 SPP 逐轮数据](validation/detail64.csv) 给出两种 Halton 方法在种子 1 至 5 的全图 RMSE、亮斑局部 RMSE 和局部平均 SPP。图 4.4 的采样示意图使用种子 0，未参与五轮统计。
 
 ## NRenderer 图形界面
 
