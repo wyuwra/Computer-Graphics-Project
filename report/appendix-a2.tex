@@ -1,28 +1,28 @@
 \running{附录}
 \section*{附录 \flowAppendix{}\quad A2 的 AI 使用说明与实验复现}
 \phantomsection\addcontentsline{toc}{section}{\flowAppendix{}　A2 的 AI 使用说明与实验复现}
-\subsection*{\flowAppendix.1\quad 分工与初版实现}
-李子谦负责 A2，提供了课程要求、已克隆的流体框架和团队仓库，要求在课程框架上完成二维、三维流体模拟与实验报告。OpenAI Codex 参与方案选择、核心代码生成、构建调试、结果导出和文字撰写。求解器与水面重建的主要代码由 Codex 根据上述要求编写。
+\subsection*{\flowAppendix.1\quad 分工与 AI 使用情况}
+我（李子谦）负责 A2。老师给出的流体框架已经有二维和三维粒子系统，我请 OpenAI Codex 在这两个模块里实现流体模拟。和队友看过初版效果后，我提出改进水面的真实感。报告沿用 A1 的版式，两部分各自保留摘要和正文。
 
-初版沿用课程二维和三维粒子系统中的分块表和粒子排序。两处 \fn{Solver::solve()} 共用 \fn{Pbf::step}。为排除初始位置随机性，粒子改为从格心释放。Codex 在本机运行自由落体、无障碍物溃坝和运动边界场景，逐步检查速度、位置、粒子数量以及到固体表面的距离。
+Codex 参与了算法选择，编写了粒子求解和水面重建的主要代码，在本机编译并运行实验。A2 的摘要、正文和附录由 Codex 根据代码和实验记录起草、修改，图中的水流取自程序实际输出。
 
-\subsection*{\flowAppendix.2\quad 调试和画面修改}
-\tagp{碰撞时的异常速度}早期版本的短程测试没有发现穿透，但延长模拟后，二维运动圆盘场景出现约 184 m/s 的异常速度。Codex 将步长从 $1/320$ s 缩短到 $1/640$ s，提高圆盘中心位置，并限制每轮位置修正量。复验时该组最高速度为 8.58 m/s。由于同时修改了三个因素，这组结果不能单独说明其中某一项的作用。
+\subsection*{\flowAppendix.2\quad 实现与调试}
+\tagp{粒子碰撞}两个维度的 \fn{Solver::solve()} 都调用 \fn{Pbf::step}，沿用框架的分块表查找邻居。短时间测试中粒子没有穿过圆盘，延长模拟后却出现了约 184 m/s 的异常速度。只检查粒子位置很难发现这个问题，因为每次碰撞都会把粒子推回固体外，而回算速度时仍会计入这段位移。
 
-\tagp{水面表现}小组讨论后提出提高画面真实感，并将实验合并成一份报告。Codex 参考粒子隐式曲面的相关工作\cite{zhu}，在 \fn{Water.h} 中实现邻域加权场、射线求交、折射、衰减和槽底受光估计。第一次输出时，浅灰背景与透明飞滴的亮度接近。随后 Codex 在水槽边缘补上刻度，按粒子速度绘制二维流向箭头，核对前缘位置与质心高度，调整环境亮度和底砖明暗。导出三维水面时在每个像素内做 $2\times2$ 采样。交互窗口使用较低分辨率和单采样。
+为减小单步位移，Codex 把步长从 $1/320$ s 改为 $1/640$ s，限制每轮的位置修正量，同时抬高圆盘，增大盘底与槽底之间的间隙。重新运行 960 步后，圆盘组的最高速率为 8.58 m/s。
 
-\tagp{结果和文稿}Codex 参照 A1 报告的版式撰写流体模拟部分的摘要和正文，核对导出的数据并用 \LaTeX{} 绘制曲线。图 \ref{flow:surface}.1 的中图保留自初版，其余流体图取自修改后的程序。二维与三维动画按相同步号配对，另加时间和速度标尺。
+\tagp{水面重建}初版水面见图 \ref{flow:surface}.1 中图。针对水下砖缝模糊、飞滴和背景难以区分的问题，Codex 在 \fn{Water.h} 中改用三维隐式曲面\cite{zhu}，沿折射方向求光程，并调整了背景和槽底的明暗。二维图中的箭头由 \fn{Surface.h} 按邻近粒子的速度绘制。这次调整显示效果前后，六组实验导出的数值记录完全相同。
 
-\subsection*{\flowAppendix.3\quad 程序与数据}
-在 Windows x64 的 Visual Studio 开发人员 PowerShell 中进入 \fn{A2} 目录，运行以下命令。实验使用 MSVC 19.51，交互显示需要 OpenGL 3.3。求解过程未使用第三方流体库。
+\tagp{图表与分析}Codex 用 \LaTeX{} 读取实验数据并绘制曲线。初稿把 0.35 s 时两组质心的高度差解释为有圆盘时水体回落较慢。核对相邻时间步的数据后发现，有圆盘组的质心此时已经开始回升。正文据此改写了这段分析。
+
+\subsection*{\flowAppendix.3\quad 实验复现}
+实验在 Windows x64 下用 MSVC 19.51 编译，交互窗口使用 OpenGL 3.3。在 Visual Studio 开发人员 PowerShell 中进入 \fn{A2} 目录，执行以下命令。
 \begin{verbatim}
 cmake -S code -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel 8
 ctest --test-dir build --output-on-failure
 .\build\FluidSimulationSystem.exe --export
 \end{verbatim}
-省略 \fn{--export} 打开原框架。在 Inspector 选择 Lagrangian 2d 或 Lagrangian 3d，勾选 Moving obstacle 后点击 Continue。导出命令在当前目录写出六份 CSV 和结果图。文件名首位为维度，dam 和 ball 区分场景，末位为迭代次数。图 \ref{flow:results}.1 从 \fn{\flowDir} 读取日志。两张统计表均跳过初始行。
+运行程序时去掉 \fn{--export} 即可进入交互界面。在 Inspector 选择 Lagrangian 2d 或 Lagrangian 3d，勾选 Moving obstacle 后点击 Continue，即可观察水流绕过圆盘或球体的过程。
 
-\tagp{复核圆盘组}在 \fn{2ball5.csv} 中，\fn{front} 首次超过 0.98 的记录为第 187 步。在第 224 步读取 \fn{height}，减去 \fn{2dam5.csv} 同一步的数值，得到 $0.258270-0.147215=0.111055$ m。将 \fn{peak\_compression} 列按数值排序即可复核表 \ref{flow:timing}。该列以比例存储，筛选超过 $5\%$ 的记录时应使用 0.05。
-
-\tagp{检查范围}自动测试在四个五轮投影场景中各推进 256 步，并检查单粒子自由落体。完整导出另含两组三轮投影对照，每组推进 960 步，逐步检查边界间隙、速度与密度。
+导出时，程序在当前目录写入六组 CSV 和对应的图片。以二维圆盘实验为例，\fn{2ball5.csv} 中的 \fn{front} 在第 187 步首次超过 0.98。第 224 步的 \fn{height} 为 0.258270 m，同一步无圆盘组 \fn{2dam5.csv} 中的值为 0.147215 m，两者相差约 11.1 cm。表 \ref{flow:timing} 取各文件第 1 至 960 步的 \fn{peak\_compression} 列，按比例 0.05 统计超过 $5\%$ 的步数。
